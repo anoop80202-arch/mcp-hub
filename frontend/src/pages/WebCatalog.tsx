@@ -86,7 +86,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
      <p className="mcp-app-description">{row.description}</p>
      <div className="mcp-app-meta"><PublisherTag kind={row.publisher}/><span>{remote?'Online result':labels[row.source]||row.source}</span></div>
      <div className="mcp-app-actions">
-       {row.detail?<Link to={row.detail} className="mcp-get-button">View <ChevronRight size={13}/></Link>:endpoint&&!connected?<button className="mcp-get-button" onClick={()=>{setInstallError('');setSelected(row);}}>Set up <ChevronRight size={13}/></button>:connected?<Link to="/servers" className="mcp-get-button">Configured</Link>:external?<a href={external} target="_blank" rel="noreferrer" className="mcp-get-button">Source <ChevronRight size={13}/></a>:<span className="text-xs">Setup unavailable</span>}
+       {row.identity.toLowerCase()==='lharries/whatsapp-mcp'?<Link to="/market?tab=whatsapp" className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:row.detail?<Link to={row.detail} className="mcp-get-button">View <ChevronRight size={13}/></Link>:endpoint&&!connected?<button className="mcp-get-button" onClick={()=>{setInstallError('');setSelected(row);}}>Set up <ChevronRight size={13}/></button>:connected?<Link to="/servers" className="mcp-get-button">Configured</Link>:external?<a href={external} target="_blank" rel="noreferrer" className="mcp-get-button">Source <ChevronRight size={13}/></a>:<span className="text-xs">Setup unavailable</span>}
        {endpoint&&external&&<a href={external} target="_blank" rel="noreferrer" className="mcp-source-link">Publisher</a>}
      </div>
    </article>;

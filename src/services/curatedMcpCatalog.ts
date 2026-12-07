@@ -28,11 +28,21 @@ export function pageCuratedCatalog(data:Snapshot,options:CatalogueQuery){
  const publisher=options.publisher||'all';
  const scope=data.entries.filter(row=>publisher==='all'||(publisher==='community'?row.publisher!=='official':row.publisher===publisher));
  const categories=[...new Set(scope.flatMap(row=>row.categories))].sort();
- const matched=scope.filter(row=>{
+ let matched=scope.filter(row=>{
    if(options.category&&!row.categories.includes(options.category))return false;
    const text=[row.title,row.identity,row.description,...row.categories].join(' ').toLowerCase();
    return words.every(word=>text.includes(word));
  });
+ if(!words.length&&!options.category&&publisher==='all'){
+   // Browse a representative mix without changing the stable per-publisher order.
+   const official=matched.filter(row=>row.publisher==='official');
+   const community=matched.filter(row=>row.publisher!=='official');
+   const preferred=community.findIndex(row=>row.identity.toLowerCase()==='lharries/whatsapp-mcp');
+   if(preferred>0)community.unshift(...community.splice(preferred,1));
+   const featured:CuratedRow[]=[];
+   for(let i=0;i<12;i++){if(official[i])featured.push(official[i]);if(community[i])featured.push(community[i]);}
+   matched=[...featured,...official.slice(12),...community.slice(12)];
+ }
  if(words.length)matched.sort((a,b)=>{
    const score=(row:CuratedRow)=>{const name=row.title.toLowerCase();const q=words.join(' ');return name===q?0:name.startsWith(q)?1:name.includes(q)?2:3;};
    return score(a)-score(b);

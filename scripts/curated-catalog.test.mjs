@@ -4,6 +4,8 @@ import {getCuratedMcpPage,buildOnlineSearchUrls,searchOnlineMcp} from '../src/se
 test('bounded catalog returns one page with actual local counts',()=>{
  const data=getCuratedMcpPage({});
  assert.equal(data.items.length,24);
+ assert.equal(data.items.filter(row=>row.publisher==='official').length,12);
+ assert.equal(data.items.filter(row=>row.publisher!=='official').length,12);
  assert.equal(data.communityCount,7288);
  assert.ok(data.officialCount>=100&&data.officialCount<=150);
  assert.equal(data.total,data.communityCount+data.officialCount);
