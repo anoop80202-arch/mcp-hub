@@ -519,6 +519,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.post('/templates/import', templateRateLimiter, auth, importConfigTemplate);
 
   // Tool management routes
+  authenticatedRouter.post('/servers/:server/tools/call', callTool);
   authenticatedRouter.post('/tools/call/:server', callTool);
 
   // Prompt management routes

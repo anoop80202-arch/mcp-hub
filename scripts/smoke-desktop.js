@@ -68,7 +68,9 @@ try {
     const info=await callApi('/servers/'+fixtureName);
     const tool=info.tools.find(t=>t.name.endsWith('echo'));
     assert.ok(tool,'fixture tool discovered in hub');
-    const result=await callApi('/tools/call/'+fixtureName,'POST',{toolName:tool.name,arguments:{text:'elix-smoke'}});
+    const response=await fetch('http://127.0.0.1:5173/api/tools/'+fixtureName+'/echo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:'elix-smoke'}),signal:AbortSignal.timeout(20000)});
+    assert.ok(response.ok,'Current dashboard tool route returned HTTP '+response.status);
+    const result=await response.json();
     assert.equal(result.isError!==true,true);
     assert.ok(result.content.some(c=>c.type==='text'&&c.text==='elix-smoke'),'fixture echo tool roundtrip');
     console.log('MCP fixture verified: initialization, live tools/list, and harmless tools/call through hub.');
