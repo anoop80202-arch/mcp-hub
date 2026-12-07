@@ -686,7 +686,7 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
             <div role="alert" className="space-y-2"><p>{filterError?.scope===scope?filterError.message:t('registry.fetchError')}</p><button className="hub-btn" onClick={()=>{setFilterError(undefined);setRetry(n=>n+1);if(publisher==='all')window.location.reload();}}>Retry</button></div>
           ) : (
             <>
-              {items.size === 0 && <p role="status">No servers match these filters in the complete discovery results. <Link className="underline" to="/market">Browse reviewed company servers</Link> or change filters.</p>}
+              {items.size === 0 && <p role="status">No servers match these filters in the complete discovery results. <Link className="underline" to="/market?tab=official">Browse reviewed company servers</Link> or change filters.</p>}
               {data.total > 0 && (
                 <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-xs text-[var(--hub-ink-3)] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
                   {data.items.length > 0 && (

@@ -16,6 +16,7 @@ export function resolveAppIcon(name:string,identity='',vendorId=''):string|undef
   return aliases.find(([alias])=>tokens.includes(' '+alias+' '))?.[1];
 }
 export function safePublisherIcon(url?:string):string|undefined{
-  if(!url)return;
+  if(!url||url.length>350000)return;
+  if(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(url))return url;
   try{const u=new URL(url);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}
 }

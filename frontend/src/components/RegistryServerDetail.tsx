@@ -452,7 +452,7 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
 
         <div className="flex items-start space-x-4">
           {/* Icon */}
-          <AppIcon name={server.title || server.name} identity={server.name} publisherIcon={icon?.src} size={48}/>
+          <AppIcon name={server.title || server.name} identity={server.name} publisherIcon={icon?.src} repository={server.repository?.subfolder?undefined:server.repository?.url} size={48}/>
 
           {/* Title and metadata */}
           <div className="flex-1">

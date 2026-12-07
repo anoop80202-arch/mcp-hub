@@ -94,7 +94,7 @@ export default function WebCatalog(){
      <select className="hub-input max-w-[220px]" aria-label="Category" value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}><option value="">All categories</option>{categories.map(c=><option key={c}>{c}</option>)}</select>
    </div>
    <div className="elix-card-grid">{visible.map(row=><article className="hub-card p-3 flex flex-col gap-2" key={row.id}>
-     <div className="flex items-center gap-3"><AppIcon name={row.title} identity={row.identity} publisherIcon={row.icon} size={36}/><div className="min-w-0"><h2 className="font-medium truncate" title={row.title}>{row.title}</h2><p className="elix-catalog-note truncate" title={row.identity}>{row.identity}</p></div></div>
+     <div className="flex items-center gap-3"><AppIcon name={row.title} identity={row.identity} publisherIcon={row.icon} repository={row.repo} size={36}/><div className="min-w-0"><h2 className="font-medium truncate" title={row.title}>{row.title}</h2><p className="elix-catalog-note truncate" title={row.identity}>{row.identity}</p></div></div>
      <div className="flex flex-wrap gap-2 items-center"><PublisherTag kind={row.publisher}/>{row.deprecated&&<span className="text-xs text-amber-700">Deprecated</span>}</div>
      <p className="elix-catalog-note line-clamp-2">{row.description}</p>
      <p className="elix-catalog-note truncate">{row.categories.join(' · ')}</p>
@@ -106,6 +106,6 @@ export default function WebCatalog(){
    </article>)}</div>
    {!visible.length&&<p role="status">{incomplete?'No loaded matches yet. More sources may still be loading.':'No matches. Change search or filters.'}</p>}
    <div className="flex flex-wrap items-center justify-between gap-2"><span className="elix-catalog-note">{filtered.length?((current-1)*pageSize+1)+'–'+Math.min(current*pageSize,filtered.length)+' of '+filtered.length.toLocaleString():'0 matches'}</span><Pagination currentPage={current} totalPages={Math.max(1,Math.ceil(filtered.length/pageSize))} onPageChange={p=>{setPage(p);window.scrollTo({top:0});}}/></div>
-   <p className="elix-catalog-note">GitHub source: <a className="underline" href="https://github.com/punkpeye/awesome-mcp-servers" target="_blank" rel="noreferrer">awesome-mcp-servers</a> (MIT, bundled snapshot). Publisher-provided icons take precedence; associated app logos and initials are fallbacks, not publisher verification. Only configure a server after reviewing its permissions and source.</p>
+   <p className="elix-catalog-note">GitHub source: <a className="underline" href="https://github.com/punkpeye/awesome-mcp-servers" target="_blank" rel="noreferrer">awesome-mcp-servers</a> (MIT, bundled snapshot). Publisher-provided and repository-declared icons take precedence; associated app logos and initials are fallbacks, not publisher verification. Only configure a server after reviewing its permissions and source.</p>
  </div>;
 }
