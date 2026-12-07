@@ -17,6 +17,22 @@ export const getGithubMarketCatalog=async (_req:Request,res:Response):Promise<vo
   catch{res.status(502).json({success:false,message:'Live GitHub catalog unavailable; use the bundled snapshot.'});}
 };
 
+import {getCuratedMcpPage,searchOnlineMcp} from '../services/curatedMcpCatalog.js';
+
+export const getCuratedMarketCatalog=(req:Request,res:Response):void=>{
+ try{
+  const q=typeof req.query.q==='string'?req.query.q.slice(0,128):'';
+  const category=typeof req.query.category==='string'?req.query.category.slice(0,128):'';
+  const publisher=typeof req.query.publisher==='string'?req.query.publisher:'all';
+  const page=Number(req.query.page||1);
+  res.json({success:true,data:getCuratedMcpPage({query:q,category,publisher,page})});
+ }catch{res.status(500).json({success:false,message:'Local curated catalog unavailable'});}
+};
+export const searchOnlineMarketCatalog=async(req:Request,res:Response):Promise<void>=>{
+ try{const q=typeof req.query.q==='string'?req.query.q:'';res.json({success:true,data:await searchOnlineMcp(q)});}
+ catch{res.status(502).json({success:false,message:'Online search unavailable'});}
+};
+
 const HOSTED_REGISTRY_URL = 'https://www.mcphub.app/api/v1/registry/';
 const REGISTRY_SLUG = /^[a-z\d][a-z\d._-]{0,127}$/i;
 
