@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { AuthState } from '../types';
 import * as authService from '../services/authService';
 import { getPublicConfig } from '../services/configService';
+import { waitForAuthPolicy } from '../utils/authBootstrap';
 import { signInWithPasskey, type PasskeySignInResult } from '../services/passkeyService';
 
 // Initial auth state
@@ -16,6 +17,7 @@ const initialState: AuthState = {
 const AuthContext = createContext<{
   auth: AuthState;
   localDesktopMode: boolean;
+  startupUnavailable: boolean;
   login: (
     username: string,
     password: string,
@@ -26,6 +28,7 @@ const AuthContext = createContext<{
 }>({
   auth: initialState,
   localDesktopMode: false,
+  startupUnavailable: false,
   login: async () => ({ success: false }),
   loginWithPasskey: async () => ({ success: false }),
   register: async () => false,
@@ -36,12 +39,21 @@ const AuthContext = createContext<{
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [auth, setAuth] = useState<AuthState>(initialState);
   const [localDesktopMode, setLocalDesktopMode] = useState(false);
+  const [startupUnavailable, setStartupUnavailable] = useState(false);
 
   // Load user if token exists
   useEffect(() => {
+    const controller = new AbortController();
     const loadUser = async () => {
-      // First check if authentication should be skipped
-      const { skipAuth, permissions, localDesktopMode } = await getPublicConfig();
+      // Keep startup pending until the backend actually confirms its auth policy.
+      const policy = await waitForAuthPolicy(
+        () => getPublicConfig({ requireAvailable: true, signal: controller.signal }),
+        controller.signal,
+        () => setStartupUnavailable(true),
+      );
+      if (!policy || controller.signal.aborted) return;
+      setStartupUnavailable(false);
+      const { skipAuth, permissions, localDesktopMode } = policy;
       setLocalDesktopMode(localDesktopMode === true);
       if (localDesktopMode) authService.removeToken();
 
@@ -128,7 +140,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
     };
 
-    loadUser();
+    void loadUser();
+    return () => controller.abort();
   }, []);
 
   // Login function
@@ -228,7 +241,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ auth, localDesktopMode, login, loginWithPasskey, register, logout }}>
+    <AuthContext.Provider value={{ auth, localDesktopMode, startupUnavailable, login, loginWithPasskey, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

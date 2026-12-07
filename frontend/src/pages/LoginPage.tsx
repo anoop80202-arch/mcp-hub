@@ -13,6 +13,7 @@ import ThemeSwitch from '@/components/ui/ThemeSwitch';
 import LanguageSwitch from '@/components/ui/LanguageSwitch';
 import GitHubIcon from '@/components/icons/GitHubIcon';
 import DefaultPasswordWarningModal from '@/components/ui/DefaultPasswordWarningModal';
+import AppLoading from '@/components/ui/AppLoading';
 
 type SocialProvider = 'google' | 'github' | 'oidc';
 type AlternativeSignIn = SocialProvider | 'passkey';
@@ -53,7 +54,7 @@ const LoginPage: React.FC = () => {
   });
   const [oidcProviderId, setOidcProviderId] = useState<string>('oidc');
   const [showDefaultPasswordWarning, setShowDefaultPasswordWarning] = useState(false);
-  const { login, loginWithPasskey, register, auth } = useAuth();
+  const { login, loginWithPasskey, register, auth, startupUnavailable } = useAuth();
   const [passkeySupport] = useState(passkeysSupported);
   const location = useLocation();
   const navigate = useNavigate();
@@ -241,6 +242,11 @@ const LoginPage: React.FC = () => {
     setShowDefaultPasswordWarning(false);
     redirectAfterLogin();
   };
+
+  // Also suppress the old /login URL during startup and while local redirect runs.
+  if (auth.loading || (auth.isAuthenticated && !showDefaultPasswordWarning)) {
+    return <AppLoading fullScreen message={startupUnavailable ? t('auth.serverUnavailable') : undefined} />;
+  }
 
   return (
     <div

@@ -23,7 +23,7 @@ set "MCPHUB_SETTING_PATH=%CD%\data\mcp_settings.dev.json"
 echo Starting ELIX MCP Hub backend and frontend in this terminal.
 echo Open http://127.0.0.1:5173/ after both services report ready.
 echo Press Ctrl+C to stop the services.
-call npx --yes pnpm@10.34.9 exec concurrently --kill-others --names backend,frontend "node scripts/dev-backend.js" "node node_modules/vite/bin/vite.js frontend --host 127.0.0.1 --port 5173 --strictPort"
+node scripts/dev-desktop.js
 set "HUB_EXIT=%ERRORLEVEL%"
 if not "%HUB_EXIT%"=="0" echo ELIX MCP Hub stopped with exit code %HUB_EXIT%.
 exit /b %HUB_EXIT%

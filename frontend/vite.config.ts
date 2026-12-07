@@ -63,6 +63,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      ...(process.env.ELIX_LOCAL_DESKTOP === 'true' ? { host: '127.0.0.1', port: 5173, strictPort: true } : {}),
       proxy: createDevProxyConfig(env.BASE_PATH, `http://${process.env.MCPHUB_HOST === '127.0.0.1' ? '127.0.0.1' : 'localhost'}:${process.env.PORT || 3000}`),
     },
   };

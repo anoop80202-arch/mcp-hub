@@ -38,7 +38,8 @@
     "frontend:build": "cd frontend && vite build",
     "frontend:typecheck": "tsc --noEmit -p frontend/tsconfig.json",
     "frontend:preview": "cd frontend && vite preview",
-    "dev": "concurrently \"pnpm backend:dev\" \"pnpm frontend:dev\"",
+    "dev": "node scripts/dev-desktop.js",
+    "dev:upstream": "concurrently \"pnpm backend:dev\" \"pnpm frontend:dev\"",
     "debug": "concurrently \"pnpm backend:debug\" \"pnpm frontend:dev\"",
     "prepublishOnly": "npm run build && node scripts/verify-dist.js"
   },

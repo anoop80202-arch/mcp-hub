@@ -121,7 +121,7 @@ export interface SystemConfigResponse {
 /**
  * Get public configuration (skipAuth setting) without authentication
  */
-export const getPublicConfig = async (): Promise<{
+export const getPublicConfig = async (options: { requireAvailable?: boolean; signal?: AbortSignal } = {}): Promise<{
   dashboardName?: string;
   skipAuth: boolean;
   localDesktopMode?: boolean;
@@ -133,6 +133,8 @@ export const getPublicConfig = async (): Promise<{
     const basePath = getBasePath();
     const response = await fetchWithInterceptors(`${basePath}/public-config`, {
       method: 'GET',
+      signal: options.signal,
+      cache: 'no-store',
       headers: {
         'Content-Type': 'application/json',
       },
@@ -140,6 +142,9 @@ export const getPublicConfig = async (): Promise<{
 
     if (response.ok) {
       const data: PublicConfigResponse = await response.json();
+      if (!data.success || typeof data.data?.skipAuth !== 'boolean') {
+        throw new Error('Invalid public configuration response');
+      }
       return {
         dashboardName: data.data?.dashboardName,
         skipAuth: data.data?.skipAuth === true,
@@ -150,8 +155,9 @@ export const getPublicConfig = async (): Promise<{
       };
     }
 
-    return { skipAuth: false };
+    throw new Error(`Public configuration unavailable: HTTP ${response.status}`);
   } catch (error) {
+    if (options.requireAvailable) throw error;
     console.debug('Failed to get public config:', error);
     return { skipAuth: false };
   }

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../contexts/AuthContext';
 import type { NavigationUser } from '../utils/navigationPermissions';
 import AppLoading from './ui/AppLoading';
@@ -15,10 +16,11 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   canAccess,
   unauthorizedRedirectPath = '/',
 }) => {
-  const { auth } = useAuth();
+  const { auth, startupUnavailable } = useAuth();
+  const { t } = useTranslation();
 
   if (auth.loading) {
-    return <AppLoading fullScreen />;
+    return <AppLoading fullScreen message={startupUnavailable ? t('auth.serverUnavailable') : undefined} />;
   }
 
   if (!auth.isAuthenticated) {

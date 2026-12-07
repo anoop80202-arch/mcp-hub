@@ -13,7 +13,7 @@ The standalone launcher binds to loopback and shares the existing local settings
 
 ## Development mode
 
-Use the existing `Start ELIX Connect.cmd` to run both the backend at port 3000 and the hot-reloading Vite frontend at http://127.0.0.1:5173/ in one foreground terminal, with labeled logs. Keep that terminal open. Ctrl+C stops both services. This launcher enables local desktop mode; the generic upstream `pnpm dev` command does not. The legacy filename is retained for compatibility. Pull changes with `git pull --ff-only` on `elix-dev`. Do not use both launch modes simultaneously. Restart the launcher after this update, because the desktop mode flag is read from the process environment. Do not set ELIX_LOCAL_DESKTOP on a network-facing or reverse-proxied deployment.
+Use the existing `Start ELIX Connect.cmd` to run both the backend at port 3000 and the hot-reloading Vite frontend at http://127.0.0.1:5173/ in one foreground terminal, with labeled logs. Keep that terminal open. Ctrl+C stops both services. Both this launcher and `npx --yes pnpm@10.34.9 run dev` enable local desktop mode. Use `pnpm dev:upstream` only for the original authentication-enabled development mode. The frontend waits for confirmed backend auth policy; a failed connection is not treated as a login requirement. The legacy filename is retained for compatibility. Pull changes with `git pull --ff-only` on `elix-dev`. Do not use both launch modes simultaneously. Restart the launcher after this update, because the desktop mode flag is read from the process environment. Do not set ELIX_LOCAL_DESKTOP on a network-facing or reverse-proxied deployment.
 
 ## Compatibility
 
