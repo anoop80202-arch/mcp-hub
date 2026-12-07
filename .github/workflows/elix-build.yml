@@ -26,3 +26,18 @@ jobs:
         run: pnpm frontend:typecheck
       - name: Build backend and frontend
         run: pnpm build
+
+  windows-desktop-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - name: Enable package manager
+        run: corepack enable
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Start desktop and verify real dashboard API
+        run: node scripts/smoke-desktop.js

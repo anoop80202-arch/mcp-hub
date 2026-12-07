@@ -74,6 +74,9 @@ let child;
 let stopping = false;
 let lastMessage = '';
 let lastStart = 0;
+let lastHealthy = 0;
+let retryAfter = 0;
+const STARTUP_GRACE_MS = 240000;
 function status(message) {
   if (message !== lastMessage) { log(message); lastMessage = message; }
 }
@@ -89,12 +92,13 @@ function portOpen(port) {
 }
 
 async function startApp() {
-  if (child || stopping || Date.now() - lastStart < 15000) return;
+  if (child || stopping || Date.now() < retryAfter || Date.now() - lastStart < 15000) return;
   if (await portOpen(3000) || await portOpen(5173)) {
     status('Ports 3000 or 5173 are already in use. Close the previous ELIX launcher once.');
     return;
   }
   lastStart = Date.now();
+  lastHealthy = 0;
   const fd = fs.openSync(logFile, 'a');
   try {
     const launched = spawn(process.execPath, [path.join(root, 'scripts', 'dev-desktop.js')], {
@@ -111,6 +115,29 @@ async function startApp() {
     });
     status('Started ELIX MCP Hub in the background.');
   } finally { fs.closeSync(fd); }
+}
+
+async function checkAppHealth() {
+  if (!child) return;
+  try {
+    const result = await fetch('http://127.0.0.1:3000/public-config', {
+      signal: AbortSignal.timeout(3000),
+    });
+    const body = await result.json();
+    if (!result.ok || body.success !== true || body.data?.localDesktopMode !== true ||
+        body.data?.skipAuth !== true) throw new Error('Local desktop policy not ready');
+    if (!lastHealthy) log('Backend ready: verified login-free public configuration.');
+    lastHealthy = Date.now();
+  } catch {
+    const elapsed = Date.now() - (lastHealthy || lastStart);
+    if (elapsed < STARTUP_GRACE_MS) {
+      status('Waiting for the backend to become ready; see startup logs above.');
+      return;
+    }
+    log('Backend readiness failed after startup grace period. Restarting managed processes.');
+    await stopApp();
+    retryAfter = Date.now() + 30000;
+  }
 }
 
 async function stopApp() {
@@ -195,7 +222,10 @@ async function main() {
           await stopApp();
           installDependencies();
         }
-        if (sync && !fs.existsSync(stopFile)) await startApp();
+        if (sync && !fs.existsSync(stopFile)) {
+          await checkAppHealth();
+          await startApp();
+        }
       } catch (err) {
         status('Update/startup error: ' + err.message);
       }

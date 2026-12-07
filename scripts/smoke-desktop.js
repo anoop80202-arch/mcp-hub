@@ -1,0 +1,47 @@
+import { spawn, spawnSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const settings = path.join(root, 'data', 'mcp_settings.dev.json');
+// Run in a clean CI checkout only; never touch an existing user's settings.
+if (fs.existsSync(settings)) throw new Error('Smoke test requires a clean checkout without local settings.');
+const child = spawn(process.execPath, [path.join(root, 'scripts', 'dev-desktop.js')], {
+  cwd: root, env: { ...process.env, USE_DB: 'false', BASE_PATH: '' },
+  windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+});
+child.stdout.pipe(process.stdout);
+child.stderr.pipe(process.stderr);
+let failed;
+child.once('error', (error) => { failed = error; });
+child.once('exit', (code, signal) => { failed = new Error('Desktop exited: ' + (code ?? signal)); });
+try {
+  const deadline = Date.now() + 240000;
+  let ready = false;
+  while (Date.now() < deadline) {
+    if (failed) throw failed;
+    try {
+      const response = await fetch('http://127.0.0.1:5173/public-config', { signal: AbortSignal.timeout(3000) });
+      const body = await response.json();
+      if (response.ok && body.success === true && body.data?.localDesktopMode === true && body.data?.skipAuth === true) {
+        ready = true;
+        break;
+      }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  assert.equal(ready, true, 'Dashboard proxy must reach the real login-free backend');
+  const result = await fetch('http://127.0.0.1:5173/api/servers', { signal: AbortSignal.timeout(10000) });
+  assert.equal(result.status, 200, 'Unauthenticated local dashboard must reach server management API');
+  const payload = await result.json();
+  assert.equal(payload.success, true);
+  console.log('Desktop smoke passed: frontend proxy, local auth policy, server-management endpoint.');
+} finally {
+  if (process.platform === 'win32' && child.pid) {
+    spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 15000 });
+  } else {
+    child.kill('SIGTERM');
+  }
+}

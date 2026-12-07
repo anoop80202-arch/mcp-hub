@@ -55,12 +55,57 @@ function printPrepareResult(created) {
   );
 }
 
-function startBackend(extraArgs) {
+function runStep(label, args, env) {
+  console.log('[dev] ' + label);
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, {
+      cwd: projectRoot, env, windowsHide: true, stdio: 'inherit',
+    });
+    const interrupt = () => child.kill();
+    process.once('SIGINT', interrupt);
+    process.once('SIGTERM', interrupt);
+    const cleanup = () => {
+      process.removeListener('SIGINT', interrupt);
+      process.removeListener('SIGTERM', interrupt);
+    };
+    child.once('error', (error) => { cleanup(); reject(error); });
+    child.once('exit', (code, signal) => {
+      cleanup();
+      if (code === 0) resolve();
+      else reject(new Error(label + ' exited: ' + (code ?? signal)));
+    });
+  });
+}
+
+async function startBackend(extraArgs) {
   const configuration = resolveDevConfiguration();
   prepareDevSettingsFile(configuration.settingsPath);
 
   console.log('[dev] Starting backend dev server');
   console.log('[dev] Using isolated development settings');
+
+  if (configuration.childEnvironment.ELIX_LOCAL_DESKTOP === 'true') {
+    // Compile with TypeScript's actual decorator metadata and use the production
+    // entry point. Avoid tsx watch's nested process/TTY behavior in a hidden
+    // Windows supervisor. Backend changes are restarted by the updater.
+    try {
+      await runStep('Compiling ELIX backend', [
+        path.join(projectRoot, 'node_modules', 'typescript', 'bin', 'tsc'),
+        '--project', path.join(projectRoot, 'tsconfig.json'),
+      ], configuration.childEnvironment);
+      await runStep('Building MCP client', [
+        path.join(projectRoot, 'scripts', 'build-mcp-client.js'),
+      ], configuration.childEnvironment);
+      await runStep('Launching compiled backend (127.0.0.1:3000)', [
+        '--trace-uncaught', '--trace-warnings',
+        path.join(projectRoot, 'dist', 'index.js'), ...extraArgs,
+      ], configuration.childEnvironment);
+    } catch (error) {
+      console.error('[dev] ELIX backend failed:', error.message);
+      process.exitCode = 1;
+    }
+    return;
+  }
 
   const isWindows = process.platform === 'win32';
   const executable = isWindows ? process.execPath : 'pnpm';
@@ -78,6 +123,11 @@ function startBackend(extraArgs) {
       child.kill(signal);
     });
   }
+
+  child.once('error', (error) => {
+    console.error('[dev] Backend spawn failed:', error.message);
+    process.exitCode = 1;
+  });
 
   child.on('exit', (code, signal) => {
     if (signal) {
@@ -105,5 +155,8 @@ if (printEnv) {
   const created = prepareDevSettingsFile(configuration.settingsPath);
   printPrepareResult(created);
 } else {
-  startBackend(backendArgs);
+  void startBackend(backendArgs).catch((error) => {
+    console.error('[dev] Backend startup failed:', error.message);
+    process.exitCode = 1;
+  });
 }
