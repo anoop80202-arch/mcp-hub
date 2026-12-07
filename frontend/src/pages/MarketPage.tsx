@@ -30,7 +30,8 @@ import WhatsAppSetup from './WhatsAppSetup';
 import AppIcon from '@/components/AppIcon';
 import { useServerContext } from '@/contexts/ServerContext';
 import MarketCategories from '@/components/MarketCategories';
-import ElixPublisherGrid from '@/components/ElixPublisherGrid';
+import ElixPublisherGrid, { PublisherFilters } from '@/components/ElixPublisherGrid';
+import { paginatePublisher, type PublisherFilter } from '@/utils/catalogPublisherFilter';
 import { knownPublisher, marketPublisher } from '@/utils/elixPublisher';
 
 const LegacyMarket: React.FC = () => {
@@ -47,6 +48,8 @@ const LegacyMarket: React.FC = () => {
   const isLocalTab = currentTab === 'local';
   const isRegistryTab = currentTab === 'registry';
   const [sharedServersPerPage, setSharedServersPerPage] = useState(getInitialMarketPerPage);
+  const [communityFilter,setCommunityFilter]=useState<PublisherFilter>('all');
+  const [communityPage,setCommunityPage]=useState(1);
 
   const {
     servers: localServers,
@@ -131,15 +134,16 @@ const LegacyMarket: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (currentTab === 'local') searchLocalServers(searchQuery);
+    if (currentTab === 'local') {setCommunityPage(1);searchLocalServers(searchQuery);}
     else if (currentTab === 'registry') searchRegistryServers(registrySearchQuery);
   };
 
   const handleClearFilters = () => {
     if (currentTab === 'local') {
       setSearchQuery('');
+      setCommunityPage(1);
+      setCommunityFilter('all');
       filterLocalByCategory('');
-      filterLocalByTag('');
     } else if (currentTab === 'registry') {
       setRegistrySearchQuery('');
       clearRegistrySearch();
@@ -193,7 +197,7 @@ const LegacyMarket: React.FC = () => {
   };
 
   const handlePageChange = (page: number) => {
-    if (currentTab === 'local') changeLocalPage(page);
+    if (currentTab === 'local') setCommunityPage(page);
     else changeRegistryPage(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -201,7 +205,7 @@ const LegacyMarket: React.FC = () => {
   const handleChangeItemsPerPage = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const nextPerPage = saveMarketPerPage(parseInt(e.target.value, 10));
     setSharedServersPerPage(nextPerPage);
-    if (isLocalTab) changeLocalServersPerPage(nextPerPage);
+    if (isLocalTab) {setCommunityPage(1);changeLocalServersPerPage(nextPerPage);}
     else changeRegistryServersPerPage(nextPerPage);
   };
 
@@ -230,7 +234,8 @@ const LegacyMarket: React.FC = () => {
     );
   }
 
-  const servers = isLocalTab ? localServers : registryServers;
+  const community = paginatePublisher(allLocalServers,communityFilter,marketPublisher,communityPage,localServersPerPage);
+  const servers = isLocalTab ? community.items : registryServers;
   const allServers = isLocalTab ? allLocalServers : allRegistryServers;
   const categories = isLocalTab ? localCategories : [];
   const loading = isLocalTab ? localLoading : registryLoading;
@@ -238,8 +243,8 @@ const LegacyMarket: React.FC = () => {
   const setError = isLocalTab ? setLocalError : setRegistryError;
   const selectedCategory = isLocalTab ? selectedLocalCategory : '';
   const selectedTag = isLocalTab ? selectedLocalTag : '';
-  const currentPage = isLocalTab ? localCurrentPage : registryCurrentPage;
-  const totalPages = isLocalTab ? localTotalPages : registryTotalPages;
+  const currentPage = isLocalTab ? community.page : registryCurrentPage;
+  const totalPages = isLocalTab ? Math.max(1,Math.ceil(community.total/localServersPerPage)) : registryTotalPages;
   const serversPerPage = isLocalTab ? localServersPerPage : registryServersPerPage;
 
   return (
@@ -298,11 +303,12 @@ const LegacyMarket: React.FC = () => {
           <MarketCategories
             categories={categories.map((name) => ({ slug: name, name }))}
             selected={selectedCategory}
-            onSelect={filterLocalByCategory}
+            onSelect={category=>{setCommunityPage(1);filterLocalByCategory(category);}}
             total={allLocalServers.length}
           />
         )}
         <div className="min-w-0">
+          {isLocalTab ? <><PublisherFilters value={communityFilter} options={['all','third-party','unverified']} onChange={value=>{setCommunityFilter(value);setCommunityPage(1);}}/><p className="elix-catalog-note mb-3">Community integrations only. Unverified entries are separate; filters apply across all matching servers.</p></> : <p className="elix-catalog-note mb-3">Browse the public registry without hiding results on individual pages. For publisher-specific browsing, use <Link to="/market" className="underline">Official</Link> or <Link to="/market?tab=local" className="underline">Third-party</Link>.</p>}
           {loading ? (
             <div className="hub-card p-6 text-center" style={{ color: 'var(--hub-ink-3)' }}>
               {t('app.loading')}
@@ -341,8 +347,8 @@ const LegacyMarket: React.FC = () => {
                   {isLocalTab
                     ? t('market.showing', {
                         from: (currentPage - 1) * serversPerPage + 1,
-                        to: Math.min(currentPage * serversPerPage, allServers.length),
-                        total: allServers.length,
+                        to: Math.min(currentPage * serversPerPage, community.total),
+                        total: community.total,
                       })
                     : t('registry.showing', {
                         from: (currentPage - 1) * serversPerPage + 1,
@@ -445,7 +451,7 @@ export default function MarketPage() {
         }
       >
         {tabs.map(({ id, href, label, source, url }) => {
-          const selected = id === active;
+          const selected = id === active || (id==='local' && active==='whatsapp');
           return (
             <div
               key={id}

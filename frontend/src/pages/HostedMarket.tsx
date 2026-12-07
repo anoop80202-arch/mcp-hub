@@ -6,7 +6,8 @@ import { micromark } from 'micromark';
 import MarketCategories from '@/components/MarketCategories';
 import MarketServerCard from '@/components/MarketServerCard';
 import AppIcon from '@/components/AppIcon';
-import ElixPublisherGrid from '@/components/ElixPublisherGrid';
+import ElixPublisherGrid, { PublisherFilters } from '@/components/ElixPublisherGrid';
+import { collectCatalogPages, paginatePublisher, readPublisherFilter } from '@/utils/catalogPublisherFilter';
 import { knownPublisher } from '@/utils/elixPublisher';
 import ServerForm from '@/components/ServerForm';
 import Pagination from '@/components/ui/Pagination';
@@ -505,6 +506,7 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
   const q = filters.get('q') ?? '';
   const category = filters.get('category') ?? '';
   const transport = filters.get('transport') ?? '';
+  const publisher = readPublisherFilter(filters.get('publisher'));
   const page = Math.max(1, parseInt(filters.get('page') ?? '1', 10) || 1);
   const pageSize =
     MARKET_PAGE_SIZE_OPTIONS.find((size) => size === Number(filters.get('pageSize'))) ??
@@ -516,13 +518,40 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
     page: String(page),
     pageSize: String(pageSize),
   });
-  const { data, loading } = useCatalog<CatalogPage>(`${CATALOG}?${query}`, !hidden);
+  const { data: unfilteredData, loading: unfilteredLoading } = useCatalog<CatalogPage>(`${CATALOG}?${query}`, !hidden && publisher==='all');
+  const scope = new URLSearchParams({q,category,transport}).toString();
+  const [snapshot,setSnapshot] = useState<{scope:string;items:CatalogServer[]}>();
+  const [filterError,setFilterError] = useState<{scope:string;message:string}>();
+  const [retry,setRetry] = useState(0);
+  useEffect(()=>{
+    if(hidden||publisher==='all'||snapshot?.scope===scope)return;
+    const controller=new AbortController();
+    setFilterError(undefined);
+    const load=async(pageNumber:number)=>{
+      const params=new URLSearchParams(scope);
+      params.set('page',String(pageNumber));params.set('pageSize','50');
+      const result=await apiGet<ApiResponse<CatalogPage>>(`${CATALOG}?${params}`,{signal:controller.signal});
+      if(!result.success||!result.data)throw new Error(result.message||'Catalogue unavailable');
+      return result.data;
+    };
+    void collectCatalogPages(load,registryPath,controller.signal).then(items=>{
+      if(!controller.signal.aborted)setSnapshot({scope,items});
+    }).catch(error=>{
+      if(!controller.signal.aborted)setFilterError({scope,message:error instanceof Error?error.message:'Catalogue unavailable'});
+    });
+    return ()=>controller.abort();
+  },[hidden,publisher==='all',scope,snapshot?.scope,retry]);
+  const filtered = publisher!=='all' && snapshot?.scope===scope
+    ? paginatePublisher(snapshot.items,publisher,s=>knownPublisher(s.author+'/'+s.name),page,pageSize)
+    : undefined;
+  const data=publisher==='all'?unfilteredData:filtered;
+  const loading=publisher==='all'?unfilteredLoading:!filtered&&filterError?.scope!==scope;
   const { data: categories, loading: categoriesLoading } = useCatalog<CatalogCategory[]>(
     `${CATALOG}/categories`,
     !hidden,
   );
 
-  const showFeatured = !hidden && !q && !category && !transport && page === 1;
+  const showFeatured = !hidden && publisher==='all' && !q && !category && !transport && page === 1;
   const [featured, setFeatured] = useState<CatalogServer[]>([]);
 
   useEffect(() => {
@@ -584,6 +613,7 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
 
   const update = (key: string, value: string) => {
     const next = new URLSearchParams(filters);
+    next.set('tab','hosted');
     if (value) next.set(key, value);
     else next.delete(key);
     if (key !== 'page') next.delete('page');
@@ -611,10 +641,10 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
         <button className="hub-btn" type="submit">
           {t('common.search')}
         </button>
-        {(q || category || transport) && (
+        {(q || category || transport || publisher!=='all') && (
           <Link
             className="hub-btn ghost"
-            to={pageSize === DEFAULT_PAGE_SIZE ? '/market' : `/market?pageSize=${pageSize}`}
+            to={pageSize === DEFAULT_PAGE_SIZE ? '/market?tab=hosted' : `/market?tab=hosted&pageSize=${pageSize}`}
           >
             {t('common.clear')}
           </Link>
@@ -624,7 +654,7 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
         <div className="min-w-0 space-y-4">
           <MarketCategories
             categories={categories ?? []}
-            total={q || category || transport ? undefined : data?.total}
+            total={q || category || transport || publisher!=='all' ? undefined : data?.total}
             selected={category}
             onSelect={(slug) => update('category', slug)}
             loading={categoriesLoading}
@@ -644,14 +674,16 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
           </label>
         </div>
         <div className="min-w-0">
-          {items.size > 0 && <ElixPublisherGrid items={Array.from(items)} classify={([,server]) => knownPublisher(server.author + '/' + server.name)} render={renderCard} />}
+          <PublisherFilters value={publisher} onChange={value=>update('publisher',value==='all'?'':value)}/>
+          <p className="elix-catalog-note mb-3">Filters search the full matching discovery catalog. Official requires a reviewed identity; unverified is shown separately.</p>
+          {!loading && items.size > 0 && <ElixPublisherGrid items={Array.from(items)} classify={([,server]) => knownPublisher(server.author + '/' + server.name)} render={renderCard} />}
           {loading ? (
             <MarketGridSkeleton />
           ) : !data ? (
-            <p role="alert">{t('registry.fetchError')}</p>
+            <div role="alert" className="space-y-2"><p>{filterError?.scope===scope?filterError.message:t('registry.fetchError')}</p><button className="hub-btn" onClick={()=>{setFilterError(undefined);setRetry(n=>n+1);if(publisher==='all')window.location.reload();}}>Retry</button></div>
           ) : (
             <>
-              {items.size === 0 && <p role="status">{t('registry.noServers')}</p>}
+              {items.size === 0 && <p role="status">No servers match these filters in the complete discovery results. <Link className="underline" to="/market">Browse reviewed company servers</Link> or change filters.</p>}
               {data.total > 0 && (
                 <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-xs text-[var(--hub-ink-3)] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
                   {data.items.length > 0 && (
