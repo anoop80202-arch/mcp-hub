@@ -37,7 +37,17 @@ try {
   assert.equal(result.status, 200, 'Unauthenticated local dashboard must reach server management API');
   const payload = await result.json();
   assert.equal(payload.success, true);
-  console.log('Desktop smoke passed: frontend proxy, local auth policy, server-management endpoint.');
+  const catalogue = await fetch('http://127.0.0.1:5173/api/market/curated?publisher=community&page=1', {signal:AbortSignal.timeout(10000)});
+  assert.equal(catalogue.status,200);
+  const cataloguePayload=await catalogue.json();
+  assert.equal(cataloguePayload.success,true);
+  assert.equal(cataloguePayload.data.communityCount,7288);
+  assert.equal(cataloguePayload.data.items.length,24);
+  assert.ok(cataloguePayload.data.items.every(row=>row.publisher!=='official'));
+  const official=await fetch('http://127.0.0.1:5173/api/market/curated?publisher=official&q=adobe',{signal:AbortSignal.timeout(10000)});
+  const officialPayload=await official.json();
+  assert.ok(officialPayload.data.items.some(row=>row.title==='Adobe Workfront'));
+  console.log('Desktop smoke passed: frontend proxy, local auth policy, server-management endpoint, paged catalogue and official search.');
 } finally {
   if (process.platform === 'win32' && child.pid) {
     spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 15000 });
