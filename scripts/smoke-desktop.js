@@ -47,6 +47,13 @@ try {
   const official=await fetch('http://127.0.0.1:5173/api/market/curated?publisher=official&q=adobe',{signal:AbortSignal.timeout(10000)});
   const officialPayload=await official.json();
   assert.ok(officialPayload.data.items.some(row=>row.title==='Adobe Workfront'));
+  const inventory=await fetch('http://127.0.0.1:5173/api/market/installed-apps',{signal:AbortSignal.timeout(25000)});
+  assert.equal(inventory.status,200);
+  const detected=await inventory.json();
+  assert.equal(detected.success,true);
+  assert.ok(detected.data.apps.some(app=>app.id==='mongodb'));
+  assert.ok(detected.data.apps.every(app=>['detected','not_detected','unknown'].includes(app.presence)));
+  assert.equal('displayNames' in detected.data,false);
   // This is a repository-owned, harmless fixture, not a third-party package.
   const fixtureName='elix-verification-fixture';
   const callApi=async(route,method='GET',body)=>{
