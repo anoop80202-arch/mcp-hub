@@ -27,6 +27,7 @@ import CursorPagination from '@/components/ui/CursorPagination';
 import HostedMarket from './HostedMarket';
 import VendorMarket from './VendorMarket';
 import WhatsAppSetup from './WhatsAppSetup';
+import WebCatalog from './WebCatalog';
 import AppIcon from '@/components/AppIcon';
 import { useServerContext } from '@/contexts/ServerContext';
 import MarketCategories from '@/components/MarketCategories';
@@ -308,7 +309,7 @@ const LegacyMarket: React.FC = () => {
           />
         )}
         <div className="min-w-0">
-          {isLocalTab ? <><PublisherFilters value={communityFilter} options={['all','third-party','unverified']} onChange={value=>{setCommunityFilter(value);setCommunityPage(1);}}/><p className="elix-catalog-note mb-3">Community integrations only. Unverified entries are separate; filters apply across all matching servers.</p></> : <p className="elix-catalog-note mb-3">Browse the public registry without hiding results on individual pages. For publisher-specific browsing, use <Link to="/market" className="underline">Official</Link> or <Link to="/market?tab=local" className="underline">Third-party</Link>.</p>}
+          {isLocalTab ? <><PublisherFilters value={communityFilter} options={['all','third-party','unverified']} onChange={value=>{setCommunityFilter(value);setCommunityPage(1);}}/><p className="elix-catalog-note mb-3">Community integrations only. Unverified entries are separate; filters apply across all matching servers.</p></> : <p className="elix-catalog-note mb-3">Browse the public registry without hiding results on individual pages. For publisher-specific browsing, use <Link to="/market?tab=official" className="underline">Official</Link> or <Link to="/market?tab=local" className="underline">Third-party</Link>.</p>}
           {loading ? (
             <div className="hub-card p-6 text-center" style={{ color: 'var(--hub-ink-3)' }}>
               {t('app.loading')}
@@ -412,13 +413,14 @@ export default function MarketPage() {
   const { serverName } = useParams<{ serverName?: string }>();
   const [query] = useSearchParams();
   const tab = query.get('tab');
-  const active = tab === 'registry' || tab === 'local' || tab === 'hosted' || tab === 'whatsapp' ? tab : query.has('entry') ? 'hosted' : 'official';
+  const active = tab === 'registry' || tab === 'local' || tab === 'hosted' || tab === 'whatsapp' || tab === 'official' ? tab : query.has('entry') ? 'hosted' : 'web';
 
   if (serverName) return <LegacyMarket />;
   const showHostedDetail = active === 'hosted' && query.has('entry');
 
   const tabs = [
-    { id: 'official', href: '/market', label: 'Official' },
+    { id: 'web', href: '/market', label: 'All MCPs' },
+    { id: 'official', href: '/market?tab=official', label: 'Official' },
     { id: 'hosted', href: '/market?tab=hosted', label: 'Discovery catalog' },
     {
       id: 'local',
@@ -479,7 +481,7 @@ export default function MarketPage() {
           );
         })}
       </nav>
-      {active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : <>
+      {active === 'web' ? <WebCatalog /> : active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : <>
         {active === 'local' && <section className="hub-card p-4 mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><AppIcon name="WhatsApp" size={40}/><div><h2 className="font-medium">WhatsApp · community integration</h2><p className="elix-catalog-note">Guided setup, mobile QR pairing and local MCP tools.</p></div></div><Link to="/market?tab=whatsapp" className="hub-btn primary">Set up WhatsApp</Link></section>}
         <LegacyMarket />
       </>}
