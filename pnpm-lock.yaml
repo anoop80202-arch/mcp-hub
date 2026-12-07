@@ -188,7 +188,7 @@ importers:
         version: 8.22.0
       pgvector:
         specifier: ^0.3.0
-        version: 0.3.0
+        version: 0.3.1
       postgres:
         specifier: ^3.4.7
         version: 3.4.7
@@ -4712,8 +4712,8 @@ packages:
   pgpass@1.0.5:
     resolution: {integrity: sha512-FdW9r/jQZhSeohs1Z3sI1yxFQNFvMcnmfuj4WBMUTxOrAyLMaTcE1aAMBiTlbMNaXvBCQuVi0R7hd8udDSP7ug==}
 
-  pgvector@0.3.0:
-    resolution: {integrity: sha512-+t7qcQD2us8fO8YIq/3lA0gUrD+bVO70MG1MhcDcxJz/OlRGGIIHzFq/4x57Vn/LpzX5wFdfOTLQp9QMPd4ljQ==}
+  pgvector@0.3.1:
+    resolution: {integrity: sha512-POqnLYO9ZwdvUS/jsqDbOpaWAt1VfpKsoiZM7LHPB3RjSrVPEJYICL5pNju5GRhWZHKzNbQyjF1PyC21zi3gnA==}
     engines: {node: '>=22'}
 
   picocolors@1.1.1:
@@ -10408,7 +10408,7 @@ snapshots:
     dependencies:
       split2: 4.2.0
 
-  pgvector@0.3.0: {}
+  pgvector@0.3.1: {}
 
   picocolors@1.1.1: {}
 
