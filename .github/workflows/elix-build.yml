@@ -1,0 +1,24 @@
+name: ELIX Connect build
+on:
+  push:
+    branches: [elix-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - name: Enable package manager
+        run: corepack enable
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Frontend typecheck
+        run: pnpm frontend:typecheck
+      - name: Build backend and frontend
+        run: pnpm build

@@ -1,0 +1,27 @@
+# ELIX Connect — development source snapshot
+
+Based on MCPHub commit `49c58e81c8806788319f9c7a2b745bcbd587b798` (the uploaded Git archive). Original upstream source, documentation and Apache-2.0 LICENSE retained. ELIX modifications are marked in this file and the source. No Git commit or push was made. This source snapshot has no `.git` history, dependencies or runtime account data.
+
+## Windows preview
+
+1. Stop the previous MCPHub frontend and backend (Ctrl+C in their terminals) to free ports 5173 and 3000. Leave the original ELIX project untouched.
+2. Extract to a separate directory, e.g. `C:\elix-connect-preview\elix-connect`. Do not extract into the existing Git working tree.
+3. Double-click `Install ELIX Connect.cmd` once. This installs the exact pnpm version from package.json (10.34.9) and the original lockfile.
+4. Double-click `Start ELIX Connect.cmd`. Keep the two terminal windows open. Browse to http://127.0.0.1:5173/ once both are ready.
+5. Fresh development login is normally admin / admin123; change the password before connecting real services. The launcher binds only to loopback. Do not use this as a public service. Default sample MCP servers are disabled in the fresh configuration to avoid automatically running unreviewed packages; enable them selectively if needed. Fetch requires uvx when enabled.
+
+## Modifications
+
+- Dark ELIX theme and brand; dashboard redesign with live statistics and server cards; removed visible gateway endpoint panel.
+- Dashboard, Servers, MCP Store and Settings are the main navigation. Groups are hidden; optional prompts, skills, resources, users, activity and logs are linked from Settings where upstream permissions allow. Gateway endpoint copy controls are under advanced settings for administrators. Backend routes, permissions, MCP endpoints and data model remain in place.
+- Server rows are compact, use neutral/blue status symbols with labels, retain error and account actions, and place transport, visibility and context footprint in expandable technical details.
+- MCP Store splits current-page results into Official, Third-party and Unverified categories. Catalog official flags and exact known identities are preliminary provenance signals, not cryptographic verification or security endorsement. Unknowns are not automatically labeled official. Catalog-wide indexing and verification (including Adobe) are not implemented. No service accounts have been connected or tested here.
+- Windows dev launcher invokes tsx through node.exe to avoid direct pnpm.cmd spawn EINVAL. Local preview scripts and icon added; Vite proxy respects the loopback setting.
+
+## Validation and later Git integration
+
+This is full source, not a compiled installer. Static syntax and archive checks were performed; the dependencies, actual Windows startup, full typecheck/build, live UI and MCP connections require local testing. Keep the original clone at `C:\elix-connect` for future Git commits. When explicitly approved, transfer reviewed source changes only to `feat/koushik-elix-connect`, test, and submit to Anoop; do not overwrite local data or push to upstream. Keep original LICENSE and applicable copyright notices. Individual servers and services retain their own terms.
+
+## ELIX development branch snapshot (2026-12-07)
+
+This import includes the cumulative light-theme, dashboard, initial motion and clean-start changes. The shipped MCP configuration is empty; existing development settings under `data/` are not overwritten. The earlier dark-theme description above is historical. The new repository is `anoop80202-arch/mcp-hub`, with development branch `elix-dev`. A GitHub Actions workflow named ELIX Connect build installs locked dependencies, typechecks the frontend and builds both applications on pushes to this branch. No live backend or build success is claimed until those checks run. Local data and workstation-specific agent settings are excluded. Two credential-shaped catalog examples were replaced with placeholders.
