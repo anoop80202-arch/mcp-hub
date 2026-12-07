@@ -33,6 +33,7 @@ import {
   deleteServer,
   toggleServer,
   reloadServer,
+  verifyServerConnection,
   reinstallServerHandler,
   disconnectServerOAuth,
   clearCache,
@@ -95,6 +96,8 @@ import {
   getHostedMarketCatalog,
   getGithubMarketCatalog,
   getCuratedMarketCatalog,
+  verifyOfficialMarketServer,
+  getOfficialMarketChecks,
   searchOnlineMarketCatalog,
 } from '../controllers/marketController.js';
 import {
@@ -381,6 +384,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.delete('/servers/:name', deleteServer);
   authenticatedRouter.post('/servers/:name/toggle', toggleServer);
   authenticatedRouter.post('/servers/:name/reload', reloadServer);
+  authenticatedRouter.post('/servers/:name/verify', verifyServerConnection);
   authenticatedRouter.post('/servers/:name/reinstall', reinstallServerHandler);
   authenticatedRouter.get('/servers/:name/oauth/personal', managePersonalOAuth);
   authenticatedRouter.post('/servers/:name/oauth/personal', managePersonalOAuth);
@@ -563,6 +567,8 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
   // Market routes
   authenticatedRouter.get('/market/curated', getCuratedMarketCatalog);
+  authenticatedRouter.get('/market/verification', getOfficialMarketChecks);
+  authenticatedRouter.post('/market/verification/:id', localWhatsAppOnly, verifyOfficialMarketServer);
   authenticatedRouter.get('/market/search-online', searchOnlineMarketCatalog);
   authenticatedRouter.get('/market/github-catalog', getGithubMarketCatalog);
   authenticatedRouter.get('/market/catalog', getHostedMarketCatalog);

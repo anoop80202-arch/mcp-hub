@@ -4483,6 +4483,39 @@ export const getServerToolsForPrincipal = async (
   }
 };
 
+export const verifyConfiguredMcp = async (name:string, principal:RequestPrincipal):Promise<import('./mcpVerification.js').CheckResult> => {
+  const {classifyRuntimeState}=await import('./mcpVerification.js');
+  const record=await getServerDao().findById(name);
+  if(!record||record.enabled===false)return classifyRuntimeState(undefined);
+  if(record.type==='openapi')return {status:'setup_required',message:'OpenAPI integration: MCP upstream handshake is not applicable.'};
+  let release:(()=>void)|undefined;
+  let info=getServerByName(name);
+  try{
+    if(hasPersonalAuthentication(record)){
+      if(principal.credentialEligible===false)return {status:'auth_required',message:'Personal authorization is required.'};
+      const lease=await principalRuntimes.acquire(name,principal);
+      info=lease.info;release=lease.release;
+    }else{
+      await waitForServerConnect(name,5000);
+      info=getServerByName(name);
+      // Do not start disabled or arbitrary uninstalled packages, and do not
+      // restart a live connection. The user can use the normal server controls.
+      if(!info||info.status!=='connected'||!info.client)return classifyRuntimeState(info);
+    }
+    const client=info?.client;
+    if(!client||info?.status!=='connected')return classifyRuntimeState(info);
+    if(isHubSelfConnection(client))return {status:'setup_required',message:'Self-connections cannot expose upstream tools.'};
+    if(!client.getServerCapabilities?.()?.tools)return {status:'setup_required',message:'Connected server does not advertise tools.',checkedAt:new Date().toISOString()};
+    const listed=await client.listTools({}, { ...info.options, timeout:10000 });
+    if(info.client!==client||info.status!=='connected')return {status:'untested',message:'Connection changed during verification; retry.'};
+    const count=listed.tools.length;
+    return {status:count?'verified':'setup_required',message:count?'Live MCP tools/list succeeded. Tool execution not tested.':'Connected, but no tools were returned.',toolCount:count,checkedAt:new Date().toISOString(),protocol:info.protocolVersion};
+  }catch{
+    if(info?.status==='oauth_required'||hasPersonalAuthentication(record))return {status:'auth_required',message:'Personal or provider authentication may be required; complete authorization and retry.',checkedAt:new Date().toISOString()};
+    return {status:'unavailable',message:'Live tool discovery failed. Review server diagnostics and retry.',checkedAt:new Date().toISOString()};
+  }finally{release?.();}
+};
+
 type McpHandler = (request: any, extra: any) => Promise<any>;
 const withModernLists =
   (handler: McpHandler, fields: Array<Exclude<UpstreamList, 'templates'>>): McpHandler =>

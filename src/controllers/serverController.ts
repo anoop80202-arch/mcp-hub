@@ -31,6 +31,7 @@ import {
 import {
   getServersInfo,
   getServerToolsForPrincipal,
+  verifyConfiguredMcp,
   addServer,
   addOrUpdateServer,
   removeServer,
@@ -1474,6 +1475,20 @@ export const toggleServer = async (req: Request, res: Response): Promise<void> =
       message: 'Internal server error',
     });
   }
+};
+
+const verificationInFlight=new Set<string>();
+export const verifyServerConnection = async (req:Request,res:Response):Promise<void>=>{
+  const name=req.params.name;
+  const record=await loadAuthorizedServer(req,res,name);
+  if(!record)return;
+  const principal=getRequestUser(req);
+  if(!principal||!authorizationService.can('server.manage',record,principal)){res.status(403).json({success:false,message:'Forbidden'});return;}
+  if(verificationInFlight.has(name)||verificationInFlight.size>=3){res.status(429).json({success:false,message:'Connection check already running or busy'});return;}
+  verificationInFlight.add(name);
+  try{res.json({success:true,data:await verifyConfiguredMcp(name,principal)});}
+  catch{res.status(500).json({success:false,message:'Connection check failed'});}
+  finally{verificationInFlight.delete(name);}
 };
 
 export const reloadServer = async (req: Request, res: Response): Promise<void> => {

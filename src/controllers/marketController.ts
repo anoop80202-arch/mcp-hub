@@ -33,6 +33,17 @@ export const searchOnlineMarketCatalog=async(req:Request,res:Response):Promise<v
  catch{res.status(502).json({success:false,message:'Online search unavailable'});}
 };
 
+import {checkOfficialServer,isProbeEligible,cachedOfficialCheck} from '../services/mcpVerification.js';
+export const verifyOfficialMarketServer=async(req:Request,res:Response):Promise<void>=>{
+ const id=req.params.id;
+ if(!isProbeEligible(id)){res.status(400).json({success:false,message:'This entry must be configured before checking.'});return;}
+ res.json({success:true,data:await checkOfficialServer(id)});
+};
+export const getOfficialMarketChecks=(_req:Request,res:Response):void=>{
+ const ids=['github','notion','figma','linear','stripe','sentry','supabase','atlassian','cloudflare-docs','paypal-sandbox'];
+ res.json({success:true,data:Object.fromEntries(ids.flatMap(id=>{const result=cachedOfficialCheck(id);return result?[[id,result]]:[];}))});
+};
+
 const HOSTED_REGISTRY_URL = 'https://www.mcphub.app/api/v1/registry/';
 const REGISTRY_SLUG = /^[a-z\d][a-z\d._-]{0,127}$/i;
 
