@@ -12,3 +12,10 @@ test('reviewed companies remain searchable without live registry',()=>{
   expect(new Set(vendorCatalog.map(v=>v.id)).size).toBe(vendorCatalog.length);
   expect(vendorCatalog.every(v=>v.docs.startsWith('https://'))).toBe(true);
 });
+
+test('MongoDB uses the official package and defaults to a local read-only connection',()=>{
+ const entry=vendorCatalog.find(v=>v.id==='vendor-mongodb');
+ expect(entry?.config?.command).toBe('npx');
+ expect(entry?.config?.args).toEqual(['-y','mongodb-mcp-server@latest','--readOnly']);
+ expect(entry?.config?.env?.MDB_MCP_CONNECTION_STRING).toBe('mongodb://127.0.0.1:27017');
+});

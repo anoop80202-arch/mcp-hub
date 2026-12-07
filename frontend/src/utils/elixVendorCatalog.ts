@@ -370,8 +370,16 @@ export const vendorCatalog: VendorEntry[] = [
     "identities": [
       "mongodb-js/mongodb-mcp-server"
     ],
-    "setup": "Publisher documentation · review requirements before configuring.",
-    "category": "Databases and Data"
+    "setup": "Start your existing MongoDB instance. Set MDB_MCP_CONNECTION_STRING to your local connection string or Atlas URI. Read-only mode is enabled for safe testing.",
+    "category": "Databases and Data",
+    "config": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "mongodb-mcp-server@latest", "--readOnly"],
+      "env": {"MDB_MCP_CONNECTION_STRING": "mongodb://127.0.0.1:27017"},
+      "repositoryUrl": "https://github.com/mongodb-js/mongodb-mcp-server",
+      "documentationUrl": "https://www.mongodb.com/docs/mcp-server/"
+    }
   },
   {
     "id": "vendor-redis",
