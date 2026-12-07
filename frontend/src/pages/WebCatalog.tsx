@@ -2,6 +2,8 @@ import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {Search,X,Globe,ChevronRight,Package} from 'lucide-react';
 import AppIcon from '@/components/AppIcon';
+import {useInstalledApps} from '@/contexts/InstalledAppsContext';
+import {appForCatalog,serverForApp,integrationAction,integrationStatus} from '@/utils/appAvailability';
 import McpVerification, {initialCheck,type CheckResult,type CheckStatus,checkLabels} from '@/components/McpVerification';
 import {PublisherTag} from '@/components/ElixPublisherGrid';
 import Pagination from '@/components/ui/Pagination';
@@ -29,6 +31,8 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
  const [onlineRequest,setOnlineRequest]=useState('');
  const [retry,setRetry]=useState(0);
  const [selected,setSelected]=useState<Row>();
+ const [view,setView]=useState<Row>();
+ const {apps}=useInstalledApps();
  const [installError,setInstallError]=useState('');
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState('');
@@ -82,15 +86,18 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
  const renderCard=(row:Row,idx:number,remote=false)=>{
    const endpoint=safeExternal(row.endpoint);
    const external=safeExternal(row.repo||row.website);
-   const configured=endpoint?allServers.find(s=>s.config?.url===endpoint):undefined;
-   const connected=!!configured;
+   const app=appForCatalog(apps,row.id);
+   const configured=(endpoint?allServers.find(s=>s.config?.url===endpoint):undefined)||serverForApp(app,allServers)||(row.vendorId?allServers.find(s=>s.name===row.vendorId):undefined);
+   const action=integrationAction(app,configured);
    return <article className="mcp-app-card" key={row.id} style={{animationDelay:Math.min(idx,7)*18+'ms'}}>
      <div className="mcp-app-heading"><AppIcon name={row.title} identity={row.identity} vendorId={row.vendorId} publisherIcon={row.icon} repository={row.repo} size={44}/><div className="mcp-app-text"><h3 title={row.title}>{row.title}</h3><p title={row.identity}>{row.identity}</p></div></div>
      <p className="mcp-app-description">{row.description}</p>
      <div className="mcp-app-meta"><PublisherTag kind={row.publisher}/><span>{remote?'Online result':labels[row.source]||row.source}</span></div>
+     {app&&<p className="mcp-presence">{app.presence==='detected'?'Installed on this PC':app.presence==='unknown'?'Installation unknown':'Not detected on this PC'}</p>}
+     {configured&&<p className="mcp-store-note">{integrationStatus(configured)}</p>}
      <McpVerification baseline={row.verification||initialCheck(row.source,row.endpoint,row.vendorId)} vendorId={row.vendorId} server={configured} onChecked={()=>setRetry(n=>n+1)}/>
      <div className="mcp-app-actions">
-       {row.identity.toLowerCase()==='lharries/whatsapp-mcp'?<Link to="/market?tab=whatsapp" className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:row.detail?<Link to={row.detail} className="mcp-get-button">View <ChevronRight size={13}/></Link>:endpoint&&!connected?<button className="mcp-get-button" onClick={()=>{setInstallError('');setSelected(row);}}>Set up <ChevronRight size={13}/></button>:connected?<Link to="/servers" className="mcp-get-button">Configured</Link>:external?<a href={external} target="_blank" rel="noreferrer" className="mcp-get-button">Source <ChevronRight size={13}/></a>:<span className="text-xs">Setup unavailable</span>}
+       {configured?<Link to="/servers" className="mcp-get-button">Manage <ChevronRight size={13}/></Link>:action==='Set up'&&app?<Link to={app.setupRoute} className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:<button className="mcp-get-button" onClick={()=>setView(row)}>View <ChevronRight size={13}/></button>}
        {endpoint&&external&&<a href={external} target="_blank" rel="noreferrer" className="mcp-source-link">Publisher</a>}
      </div>
    </article>;
@@ -110,6 +117,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
    </>}
    {search.length>=2&&(onlineLoading||online?.key===onlineKey)&&<section className="mcp-online-section" aria-busy={onlineLoading}><div className="mcp-section-header"><div><h2>Online discovery</h2><p>Only results for “{search}” · no bulk synchronization</p></div></div>{onlineLoading?<p className="mcp-store-note">Searching GitHub and the public registry…</p>:<><div className="mcp-app-grid">{remoteRows.map((row,i)=>renderCard(row,i,true))}</div>{!remoteRows.length&&<p className="mcp-store-note">No additional results from available sources.</p>}{!!online?.data.unavailable.length&&<p className="mcp-store-note">Unavailable: {online.data.unavailable.join(', ')}. Your local catalog is unaffected.</p>}</>}</section>}
    <p className="mcp-store-note">Connection filters describe catalog readiness and anonymous checks; configured-server checks are shown separately. Verified means MCP tool discovery succeeded, not tool execution or publisher authenticity. Company entries link to publisher documentation. Community and unverified listings are not endorsements; review the source before connecting. <Link to="/market?tab=registry" className="underline">Public registry</Link> · <Link to="/market?tab=hosted" className="underline">Discovery catalog</Link></p>
+   {view&&<div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 mcp-modal"><section role="dialog" aria-modal="true" aria-label={view.title+' integration'} className="hub-card p-5 space-y-4 max-w-lg w-full"><div className="mcp-app-heading"><AppIcon name={view.title} identity={view.identity} vendorId={view.vendorId} size={44}/><h2 className="font-semibold">{view.title}</h2></div><p>{view.description}</p><PublisherTag kind={view.publisher}/><p className="mcp-store-note">Review the publisher and setup requirements before installing. Account authorization and enabled tools determine AI access.</p><div className="flex flex-wrap gap-2">{appForCatalog(apps,view.id)?<Link className="mcp-get-button" to={appForCatalog(apps,view.id)!.setupRoute} onClick={()=>setView(undefined)}>Set up MCP</Link>:view.detail?<Link className="mcp-get-button" to={view.detail} onClick={()=>setView(undefined)}>Setup details</Link>:safeExternal(view.endpoint)?<button className="mcp-get-button" onClick={()=>{setInstallError('');setSelected(view);setView(undefined);}}>Set up MCP</button>:null}{safeExternal(view.repo||view.website)&&<a href={safeExternal(view.repo||view.website)} target="_blank" rel="noreferrer" className="mcp-get-button">Publisher guide</a>}<button className="hub-btn" onClick={()=>setView(undefined)}>Close</button></div></section></div>}
    {selected?.endpoint&&<div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 mcp-modal"><ServerForm mode="create" modalTitle={'Configure '+selected.title} initialData={{name:slugifyServerName(selected.title),status:'disconnected',config:{type:'streamable-http',url:selected.endpoint,documentationUrl:safeExternal(selected.website)}}} onSubmit={install} onCancel={()=>{if(!busy)setSelected(undefined);}} isSubmitting={busy} formError={installError}/></div>}
  </section>;
 }

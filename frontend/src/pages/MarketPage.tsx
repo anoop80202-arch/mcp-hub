@@ -28,6 +28,8 @@ import HostedMarket from './HostedMarket';
 import VendorMarket from './VendorMarket';
 import WhatsAppSetup from './WhatsAppSetup';
 import WebCatalog from './WebCatalog';
+import InstalledAppsPage from './InstalledAppsPage';
+import {useInstalledApps} from '@/contexts/InstalledAppsContext';
 import './McpStore.css';
 import AppIcon from '@/components/AppIcon';
 import { useServerContext } from '@/contexts/ServerContext';
@@ -414,13 +416,15 @@ export default function MarketPage() {
   const { serverName } = useParams<{ serverName?: string }>();
   const [query] = useSearchParams();
   const tab = query.get('tab');
-  const active = tab === 'registry' || tab === 'local' || tab === 'hosted' || tab === 'whatsapp' || tab === 'official' ? tab : query.has('entry') ? 'hosted' : 'web';
+  const {apps}=useInstalledApps();
+  const active = tab === 'registry' || tab === 'local' || tab === 'hosted' || tab === 'whatsapp' || tab === 'official' || tab === 'installed' ? tab : query.has('entry') ? 'hosted' : 'web';
 
   if (serverName) return <LegacyMarket />;
   const showHostedDetail = active === 'hosted' && query.has('entry');
 
   const tabs = [
     {id:'web',href:'/market',label:'Explore'},
+    {id:'installed',href:'/market?tab=installed',label:'Installed'+(apps.some(a=>a.presence==='detected')?' ('+apps.filter(a=>a.presence==='detected').length+')':'')},
     {id:'official',href:'/market?tab=official',label:'Official'},
     {id:'local',href:'/market?tab=local',label:'Third-party'},
   ];
@@ -432,8 +436,8 @@ export default function MarketPage() {
       </h1>
       {!showHostedDetail && <p className="elix-catalog-note mb-5">Discover and connect MCP servers to your ELIX agent.</p>}
       {!showHostedDetail&&<nav aria-label={t('nav.market')} className="mcp-store-tabs">{tabs.map(({id,href,label})=><Link key={id} to={href} className="mcp-store-tab" aria-current={id===active||(id==='local'&&active==='whatsapp')?'page':undefined}>{label}</Link>)}</nav>}
-      {active === 'web' ? <WebCatalog key="explore" /> : active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : <>
-        {active === 'local' && <section className="hub-card p-4 mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><AppIcon name="WhatsApp" size={40}/><div><h2 className="font-medium">WhatsApp · community integration</h2><p className="elix-catalog-note">Guided setup, mobile QR pairing and local MCP tools.</p></div></div><Link to="/market?tab=whatsapp" className="hub-btn primary">Set up WhatsApp</Link></section>}
+      {active === 'web' ? <WebCatalog key="explore" /> : active === 'installed' ? <InstalledAppsPage /> : active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : <>
+        {active === 'local' && <section className="hub-card p-4 mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><AppIcon name="WhatsApp" size={40}/><div><h2 className="font-medium">WhatsApp · community integration</h2><p className="elix-catalog-note">Guided setup, mobile QR pairing and local MCP tools.</p></div></div><Link to="/market?tab=whatsapp" className="hub-btn primary">{apps.some(a=>a.id==='whatsapp'&&a.presence==='detected')?'Set up WhatsApp':'View WhatsApp'}</Link></section>}
         {active==='local'?<WebCatalog key="community" mode="community"/>:<LegacyMarket />}
       </>}
     </div>

@@ -5,6 +5,9 @@ import Sidebar from '@/components/layout/Sidebar';
 import Content from '@/components/layout/Content';
 import { EmbeddingSyncProvider } from '@/contexts/EmbeddingSyncContext';
 import AppLoading from '@/components/ui/AppLoading';
+import {InstalledAppsProvider} from '@/contexts/InstalledAppsContext';
+import InstalledAppNotice from '@/components/InstalledAppNotice';
+import '@/pages/McpStore.css';
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'mcphub_sidebar_collapsed';
 const DESKTOP_BREAKPOINT_PX = 768;
@@ -62,6 +65,7 @@ const MainLayout: React.FC = () => {
   }, []);
 
   return (
+    <InstalledAppsProvider>
     <EmbeddingSyncProvider>
       <div
         className="flex h-screen overflow-hidden"
@@ -74,6 +78,7 @@ const MainLayout: React.FC = () => {
         />
         <div className="flex flex-1 flex-col min-w-0 min-h-0">
           <Header onToggleSidebar={toggleSidebar} />
+          <InstalledAppNotice/>
           <Content>
             <Suspense fallback={<PageFallback />}>
               <Outlet />
@@ -83,6 +88,7 @@ const MainLayout: React.FC = () => {
         </div>
       </div>
     </EmbeddingSyncProvider>
+    </InstalledAppsProvider>
   );
 };
 
