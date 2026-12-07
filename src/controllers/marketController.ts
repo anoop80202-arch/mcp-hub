@@ -10,6 +10,13 @@ import {
   filterMarketServersByTag,
 } from '../services/marketService.js';
 
+import { getGithubMcpCatalog } from '../services/githubMcpCatalog.js';
+
+export const getGithubMarketCatalog=async (_req:Request,res:Response):Promise<void>=>{
+  try{res.json({success:true,data:await getGithubMcpCatalog()});}
+  catch{res.status(502).json({success:false,message:'Live GitHub catalog unavailable; use the bundled snapshot.'});}
+};
+
 const HOSTED_REGISTRY_URL = 'https://www.mcphub.app/api/v1/registry/';
 const REGISTRY_SLUG = /^[a-z\d][a-z\d._-]{0,127}$/i;
 

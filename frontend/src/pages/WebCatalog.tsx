@@ -35,13 +35,20 @@ export default function WebCatalog(){
      if(Object.values(local).every(f=>f.phase==='ready'))cached={feeds:{...local},at:Date.now()};
    };
    const failure=(key:CatalogSource,e:unknown,rows:WebEntry[]=[])=>update(key,{phase:'error',rows,message:e instanceof Error?e.message:'Source unavailable'});
-   void (async()=>{try{
+   void (async()=>{let baseline:WebEntry[]=[];try{
      const r=await fetch(getBasePath().replace(/\/$/,'')+'/catalog/github-mcp.json',{signal:controller.signal});
      if(!r.ok)throw new Error('Bundled GitHub catalogue unavailable');
      const data=await r.json() as {entries:GithubEntry[]};
      if(!Array.isArray(data.entries))throw new Error('Invalid GitHub catalogue');
-     update('github',{phase:'ready',rows:data.entries.map(githubEntry)});
-   }catch(e){failure('github',e);}})();
+     baseline=data.entries.map(githubEntry);
+     update('github',{phase:'loading',rows:baseline});
+   }catch{}
+   try{
+     if(controller.signal.aborted)return;
+     const live=await apiGet<ApiResponse<GithubEntry[]>>('/market/github-catalog',{signal:controller.signal});
+     if(!live.success||!Array.isArray(live.data)||live.data.length<1000)throw new Error('Live GitHub catalog unavailable; showing bundled snapshot.');
+     update('github',{phase:'ready',rows:live.data.map(githubEntry)});
+   }catch(e){failure('github',e,baseline);}})();
    void (async()=>{try{
      const r=await apiGet<ApiResponse<MarketServer[]>>('/market/servers',{signal:controller.signal});
      if(!r.success||!Array.isArray(r.data))throw new Error(r.message||'MCPM catalogue unavailable');
@@ -106,6 +113,6 @@ export default function WebCatalog(){
    </article>)}</div>
    {!visible.length&&<p role="status">{incomplete?'No loaded matches yet. More sources may still be loading.':'No matches. Change search or filters.'}</p>}
    <div className="flex flex-wrap items-center justify-between gap-2"><span className="elix-catalog-note">{filtered.length?((current-1)*pageSize+1)+'–'+Math.min(current*pageSize,filtered.length)+' of '+filtered.length.toLocaleString():'0 matches'}</span><Pagination currentPage={current} totalPages={Math.max(1,Math.ceil(filtered.length/pageSize))} onPageChange={p=>{setPage(p);window.scrollTo({top:0});}}/></div>
-   <p className="elix-catalog-note">GitHub source: <a className="underline" href="https://github.com/punkpeye/awesome-mcp-servers" target="_blank" rel="noreferrer">awesome-mcp-servers</a> (MIT, bundled snapshot). Publisher-provided and repository-declared icons take precedence; associated app logos and initials are fallbacks, not publisher verification. Only configure a server after reviewing its permissions and source.</p>
+   <p className="elix-catalog-note">GitHub source: <a className="underline" href="https://github.com/punkpeye/awesome-mcp-servers" target="_blank" rel="noreferrer">awesome-mcp-servers</a> (MIT, live refresh with bundled offline snapshot). Publisher-provided and repository-declared icons take precedence; associated app logos and initials are fallbacks, not publisher verification. Only configure a server after reviewing its permissions and source.</p>
  </div>;
 }

@@ -93,6 +93,7 @@ import {
   getMarketServersByCategory,
   getMarketServersByTag,
   getHostedMarketCatalog,
+  getGithubMarketCatalog,
 } from '../controllers/marketController.js';
 import {
   getAllCloudServers,
@@ -559,6 +560,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   );
 
   // Market routes
+  authenticatedRouter.get('/market/github-catalog', getGithubMarketCatalog);
   authenticatedRouter.get('/market/catalog', getHostedMarketCatalog);
   authenticatedRouter.get('/market/catalog/categories', getHostedMarketCatalog);
   authenticatedRouter.get('/market/catalog/featured', getHostedMarketCatalog);
