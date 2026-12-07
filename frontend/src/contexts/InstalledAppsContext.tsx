@@ -13,7 +13,7 @@ export function InstalledAppsProvider({children}:{children:ReactNode}){
  const [error,setError]=useState('');
  const [newApps,setNewApps]=useState<LocalApp[]>([]);
  const [retry,setRetry]=useState(0);
- const previous=useRef<Set<string>|undefined>();
+ const previous=useRef<Set<string>|undefined>(undefined);
  useEffect(()=>{
    if(!localDesktopMode){setInventory(undefined);setNewApps([]);previous.current=undefined;return;}
    const controller=new AbortController();

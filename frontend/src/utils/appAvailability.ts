@@ -5,6 +5,14 @@ export interface LocalApp {
 export interface LocalAppInventory {platform:string;complete:boolean;checkedAt:string;apps:LocalApp[]}
 export function appForCatalog(apps:LocalApp[],catalogId:string){return apps.find(app=>app.catalogIds.includes(catalogId));}
 export function serverForApp(app:LocalApp|undefined,servers:Server[]){return app?servers.find(s=>app.serverNames.includes(s.name)):undefined;}
+// Match the specific integration, not another MCP server for the same app.
+export function serverForCatalog(row:{id:string;vendorId?:string;endpoint?:string},servers:Server[]){
+ const name=row.vendorId||(row.id.startsWith('mcpm:')?row.id.slice(5):row.id==='github:https://github.com/lharries/whatsapp-mcp'?'whatsapp':undefined);
+ return servers.find(s=>(!!name&&s.name===name)||(!!row.endpoint&&s.config?.url===row.endpoint));
+}
+export function aiConnectionReady(server?:Server):boolean{
+ return !!server&&server.enabled!==false&&server.status==='connected'&&!!server.tools?.some(t=>t.enabled!==false);
+}
 export function integrationAction(app?:LocalApp,server?:Server):'Manage'|'Set up'|'View'{
  if(server)return 'Manage';
  return app?.presence==='detected'?'Set up':'View';

@@ -5,8 +5,8 @@ export interface AppMatch {id:string;title:string;catalogIds:string[];setupRoute
 interface Rule extends AppMatch {display:RegExp;packages?:RegExp;services?:RegExp}
 const rules:Rule[]=[
  {id:'mongodb',title:'MongoDB',catalogIds:['official:vendor-mongodb'],setupRoute:'/market?tab=official&q=vendor-mongodb',serverNames:['vendor-mongodb'],display:/^MongoDB(?: (?:Server|Community Server|Enterprise Server|[0-9]).*)?$/i,services:/^MongoDB(?:[0-9._-].*)?$/i,note:'MongoDB server detected. Start the database and provide a read-only connection string.'},
- {id:'blender',title:'Blender',catalogIds:['mcpm:blender'],setupRoute:'/market/blender?tab=local',serverNames:['blender'],display:/^Blender(?:\s|$)/i,packages:/^BlenderFoundation\.Blender$/i,note:'Install and enable the Blender MCP add-on, then connect the local bridge.'},
- {id:'obsidian',title:'Obsidian',catalogIds:['mcpm:obsidian-mcp','mcpm:obsidian-markdown-notes'],setupRoute:'/market/obsidian-mcp?tab=local',serverNames:['obsidian-mcp','obsidian-markdown-notes'],display:/^Obsidian(?:\s|$)/i,note:'Choose your vault and complete the integration-specific setup.'},
+ {id:'blender',title:'Blender',catalogIds:['mcpm:blender'],setupRoute:'/market/blender?tab=local',serverNames:['blender'],display:/^Blender(?:\s+[0-9].*)?$/i,packages:/^BlenderFoundation\.Blender$/i,note:'Install and enable the Blender MCP add-on, then connect the local bridge.'},
+ {id:'obsidian',title:'Obsidian',catalogIds:['mcpm:obsidian-mcp','mcpm:obsidian-markdown-notes'],setupRoute:'/market/obsidian-mcp?tab=local',serverNames:['obsidian-mcp','obsidian-markdown-notes'],display:/^Obsidian(?:\s+[0-9].*)?$/i,note:'Choose your vault and complete the integration-specific setup.'},
  {id:'vscode',title:'Visual Studio Code',catalogIds:['mcpm:vscode-mcp'],setupRoute:'/market/vscode-mcp?tab=local',serverNames:['vscode-mcp'],display:/^(?:Microsoft )?Visual Studio Code(?:\s|$)/i,note:'The MCP server requires its companion VS Code extension.'},
  {id:'docker',title:'Docker Desktop',catalogIds:['official:vendor-docker-mcp-toolkit','mcpm:docker'],setupRoute:'/market?tab=official&q=vendor-docker-mcp-toolkit',serverNames:['vendor-docker-mcp-toolkit','docker'],display:/^Docker Desktop(?:\s|$)/i,services:/^com\.docker\.service$/i,note:'Start Docker Desktop and follow the MCP Toolkit setup guide.'},
  {id:'whatsapp',title:'WhatsApp',catalogIds:['github:https://github.com/lharries/whatsapp-mcp'],setupRoute:'/market?tab=whatsapp',serverNames:['whatsapp'],display:/^WhatsApp(?: Desktop)?(?:\s[0-9].*)?$/i,packages:/^(?:5319275A\.WhatsAppDesktop|WhatsApp\.WhatsApp)$/i,note:'Use the community bridge and scan the QR code. Desktop installation does not authorize account access.'},
@@ -33,6 +33,7 @@ export function matchInstalledApps(input:InventoryInput):DetectedApp[]{
 // file contents, browser profiles or network calls. Never return raw inventory.
 const script=String.raw`
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $complete = $true
 $display = @()
 $packages = @()

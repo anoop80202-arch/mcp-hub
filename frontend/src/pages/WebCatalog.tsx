@@ -3,7 +3,7 @@ import {Link} from 'react-router-dom';
 import {Search,X,Globe,ChevronRight,Package} from 'lucide-react';
 import AppIcon from '@/components/AppIcon';
 import {useInstalledApps} from '@/contexts/InstalledAppsContext';
-import {appForCatalog,serverForApp,integrationAction,integrationStatus} from '@/utils/appAvailability';
+import {appForCatalog,serverForCatalog,integrationAction,integrationStatus} from '@/utils/appAvailability';
 import McpVerification, {initialCheck,type CheckResult,type CheckStatus,checkLabels} from '@/components/McpVerification';
 import {PublisherTag} from '@/components/ElixPublisherGrid';
 import Pagination from '@/components/ui/Pagination';
@@ -87,7 +87,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
    const endpoint=safeExternal(row.endpoint);
    const external=safeExternal(row.repo||row.website);
    const app=appForCatalog(apps,row.id);
-   const configured=(endpoint?allServers.find(s=>s.config?.url===endpoint):undefined)||serverForApp(app,allServers)||(row.vendorId?allServers.find(s=>s.name===row.vendorId):undefined);
+   const configured=serverForCatalog(row,allServers);
    const action=integrationAction(app,configured);
    return <article className="mcp-app-card" key={row.id} style={{animationDelay:Math.min(idx,7)*18+'ms'}}>
      <div className="mcp-app-heading"><AppIcon name={row.title} identity={row.identity} vendorId={row.vendorId} publisherIcon={row.icon} repository={row.repo} size={44}/><div className="mcp-app-text"><h3 title={row.title}>{row.title}</h3><p title={row.identity}>{row.identity}</p></div></div>
