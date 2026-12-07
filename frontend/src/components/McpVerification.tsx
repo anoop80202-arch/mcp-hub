@@ -21,7 +21,7 @@ export default function McpVerification({baseline,vendorId,server,onChecked}:{ba
  const [result,setResult]=useState<{key:string;data:CheckResult}>();
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
- const key=server?'server:'+server.name+':'+server.status+':'+String(server.enabled):'public:'+vendorId;
+ const key=server?'server:'+server.name+':'+server.status+':'+String(server.enabled)+':'+String(server.protocolVersion||''):'public:'+vendorId;
  const state=server?configuredCheck(server):baseline;
  const current=(server&&server.status!=='connected')?state:result?.key===key?result.data:state;
  const canTest=server?server.enabled!==false&&server.status==='connected':localDesktopMode&&!!vendorId&&eligible.has(vendorId);

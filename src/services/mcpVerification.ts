@@ -26,7 +26,7 @@ export function classifyRuntimeState(info:{status?:string;enabled?:boolean;error
  if(info.status==='disconnected')return stamp('unavailable','Configured connection failed. See the server diagnostics.');
  return stamp('untested','A fresh MCP tool-list check is required.');
 }
-class ProbeError extends Error{constructor(readonly status:CheckStatus,message:string){super(message);}}
+class ProbeError extends Error{readonly status:CheckStatus;constructor(status:CheckStatus,message:string){super(message);this.status=status;}}
 async function responseObject(response:Response,id:number):Promise<any>{
  const reader=response.body?.getReader();if(!reader)throw new Error('Empty response');
  const decoder=new TextDecoder();let bytes=0,text='';

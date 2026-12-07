@@ -70,7 +70,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
  const changeQuery=(value:string)=>{setQuery(value);setPage(1);setOnline(undefined);setOnlineRequest('');};
  const onlineRows=online?.key===onlineKey&&search.length>=2?online.data.items:[];
  const existingIds=new Set(data?.items.map(x=>x.id)||[]);
- const remoteRows=onlineRows.filter(x=>!existingIds.has(x.id)&&(mode!=='community'||x.publisher!=='official'));
+ const remoteRows=onlineRows.filter(x=>!existingIds.has(x.id)&&(mode!=='community'||x.publisher!=='official')&&(verification==='all'||initialCheck(x.source,x.endpoint,x.vendorId).status===verification));
  const install=async(payload:{name:string;config:ServerConfig})=>{
    setBusy(true);setInstallError('');
    try{

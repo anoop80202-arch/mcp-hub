@@ -47,7 +47,33 @@ try {
   const official=await fetch('http://127.0.0.1:5173/api/market/curated?publisher=official&q=adobe',{signal:AbortSignal.timeout(10000)});
   const officialPayload=await official.json();
   assert.ok(officialPayload.data.items.some(row=>row.title==='Adobe Workfront'));
-  console.log('Desktop smoke passed: frontend proxy, local auth policy, server-management endpoint, paged catalogue and official search.');
+  // This is a repository-owned, harmless fixture, not a third-party package.
+  const fixtureName='elix-verification-fixture';
+  const callApi=async(route,method='GET',body)=>{
+    const response=await fetch('http://127.0.0.1:5173/api'+route,{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});
+    const data=await response.json();
+    assert.ok(response.ok&&data.success,route+': '+JSON.stringify(data));
+    return data.data;
+  };
+  await callApi('/servers','POST',{name:fixtureName,config:{type:'stdio',command:process.execPath,args:[path.join(root,'tests','fixtures','verification-server.mjs')],enabled:true}});
+  try{
+    let verification;
+    for(let i=0;i<30;i++){
+      verification=await callApi('/servers/'+fixtureName+'/verify','POST',{});
+      if(verification?.status==='verified')break;
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+    assert.equal(verification?.status,'verified',JSON.stringify(verification));
+    assert.equal(verification?.toolCount,1);
+    const info=await callApi('/servers/'+fixtureName);
+    const tool=info.tools.find(t=>t.name.endsWith('echo'));
+    assert.ok(tool,'fixture tool discovered in hub');
+    const result=await callApi('/tools/call/'+fixtureName,'POST',{toolName:tool.name,arguments:{text:'elix-smoke'}});
+    assert.equal(result.isError!==true,true);
+    assert.ok(result.content.some(c=>c.type==='text'&&c.text==='elix-smoke'),'fixture echo tool roundtrip');
+    console.log('MCP fixture verified: initialization, live tools/list, and harmless tools/call through hub.');
+  }finally{await callApi('/servers/'+fixtureName,'DELETE');}
+  console.log('Desktop smoke passed: frontend proxy, local auth policy, server-management endpoint, paged catalogue and actual MCP tool roundtrip.');
 } finally {
   if (process.platform === 'win32' && child.pid) {
     spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 15000 });

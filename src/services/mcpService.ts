@@ -4511,7 +4511,7 @@ export const verifyConfiguredMcp = async (name:string, principal:RequestPrincipa
     const count=listed.tools.length;
     return {status:count?'verified':'setup_required',message:count?'Live MCP tools/list succeeded. Tool execution not tested.':'Connected, but no tools were returned.',toolCount:count,checkedAt:new Date().toISOString(),protocol:info.protocolVersion};
   }catch{
-    if(info?.status==='oauth_required'||hasPersonalAuthentication(record))return {status:'auth_required',message:'Personal or provider authentication may be required; complete authorization and retry.',checkedAt:new Date().toISOString()};
+    if(info?.status==='oauth_required')return {status:'auth_required',message:'Complete provider authorization and retry.',checkedAt:new Date().toISOString()};
     return {status:'unavailable',message:'Live tool discovery failed. Review server diagnostics and retry.',checkedAt:new Date().toISOString()};
   }finally{release?.();}
 };
