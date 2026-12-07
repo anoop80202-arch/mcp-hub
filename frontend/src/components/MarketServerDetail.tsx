@@ -1,3 +1,4 @@
+import { marketPublisher } from '@/utils/elixPublisher';
 import { useAuth } from '../contexts/AuthContext';
 import { getServerConfigPermissionError } from '../utils/serverPermissions.js';
 import React, { useState } from 'react';
@@ -11,7 +12,7 @@ import { ServerConfig } from '@/types';
 interface MarketServerDetailProps {
   server: MarketServer;
   onBack: () => void;
-  onInstall: (server: MarketServer, config: ServerConfig) => void;
+  onInstall: (server: MarketServer, config: ServerConfig) => void | boolean | Promise<void | boolean>;
   installing?: boolean;
   isInstalled?: boolean;
 }
@@ -77,7 +78,8 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
   const proceedWithInstall = async (payload: any) => {
     try {
       setError(null);
-      onInstall(server, payload.config);
+      const installed = await onInstall(server, payload.config);
+      if (installed === false) { setError('Installation failed. Review the connection and try again.'); return; }
       setModalVisible(false);
     } catch (err) {
       console.error('Error installing server:', err);
@@ -179,7 +181,7 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
         </div>
 
         <div className="flex items-center">
-          {server.is_official && (
+          {marketPublisher(server) === 'official' && (
             <span className="bg-blue-100 text-blue-800 dark:text-blue-300 dark:bg-blue-900/40 dark:text-blue-300 text-sm font-normal px-4 py-2 rounded mr-2 flex items-center label-primary">
               {t('market.official')}
             </span>

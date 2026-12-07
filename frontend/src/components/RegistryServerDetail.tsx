@@ -15,7 +15,7 @@ import { slugifyServerName } from '../utils/serverName.js';
 interface RegistryServerDetailProps {
   serverEntry: RegistryServerEntry;
   onBack: () => void;
-  onInstall?: (server: RegistryServerData, config: ServerConfig) => void;
+  onInstall?: (server: RegistryServerData, config: ServerConfig, name?: string) => void | boolean | Promise<void | boolean>;
   installing?: boolean;
   isInstalled?: boolean;
   fetchVersions?: (serverName: string) => Promise<RegistryServerEntry[]>;
@@ -129,7 +129,8 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
       const config: ServerConfig = payload.config;
 
       // Call onInstall with server data and config
-      onInstall(server, config);
+      const installed = await onInstall(server, config, payload.name);
+      if (installed === false) { setInstallError('Installation failed. Review the connection and try again.'); return; }
       setModalVisible(false);
     } catch (err) {
       console.error('Error installing server:', err);
@@ -641,6 +642,8 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
       {modalVisible && selectedOption && selectedInstallType && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <ServerForm
+            mode="create"
+            isSubmitting={installing}
             onSubmit={handleInstallSubmit}
             onCancel={handleModalClose}
             modalTitle={t('registry.installServer', { name: server.title || server.name })}

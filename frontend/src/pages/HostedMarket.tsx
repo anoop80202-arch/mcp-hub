@@ -556,6 +556,7 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
 
   const renderCard = ([path, server]: [string, CatalogServer]) => {
     const next = new URLSearchParams(filters);
+    next.set('tab', 'hosted');
     next.set('entry', `${server.author}/${server.name}`);
     return (
       <MarketServerCard

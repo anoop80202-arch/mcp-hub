@@ -25,6 +25,8 @@ import RegistryServerDetail from '@/components/RegistryServerDetail';
 import Pagination from '@/components/ui/Pagination';
 import CursorPagination from '@/components/ui/CursorPagination';
 import HostedMarket from './HostedMarket';
+import VendorMarket from './VendorMarket';
+import { useServerContext } from '@/contexts/ServerContext';
 import MarketCategories from '@/components/MarketCategories';
 import ElixPublisherGrid from '@/components/ElixPublisherGrid';
 import { knownPublisher, marketPublisher } from '@/utils/elixPublisher';
@@ -34,6 +36,7 @@ const LegacyMarket: React.FC = () => {
   const navigate = useNavigate();
   const { serverName } = useParams<{ serverName?: string }>();
   const { showToast } = useToast();
+  const { allServers: configuredServers, triggerRefresh } = useServerContext();
 
   const [searchParams] = useSearchParams();
   // The cloud (MCPRouter) tab is hidden; only 'local' and 'registry' remain.
@@ -63,7 +66,7 @@ const LegacyMarket: React.FC = () => {
     changePage: changeLocalPage,
     serversPerPage: localServersPerPage,
     changeServersPerPage: changeLocalServersPerPage,
-  } = useMarketData(sharedServersPerPage);
+  } = useMarketData(sharedServersPerPage, true);
 
   const {
     servers: registryServers,
@@ -152,32 +155,36 @@ const LegacyMarket: React.FC = () => {
     try {
       setInstalling(true);
       const success = await installLocalServer(server, config);
-      if (success) {
-        showToast(t('market.installSuccess', { serverName: server.display_name }), 'success');
-      }
+      if (!success) return false;
+      triggerRefresh();
+      showToast(t('market.installSuccess', { serverName: server.display_name }), 'success');
+      return true;
     } finally {
       setInstalling(false);
     }
   };
 
-  const handleRegistryInstall = async (server: RegistryServerData, config: ServerConfig) => {
+  const handleRegistryInstall = async (server: RegistryServerData, config: ServerConfig, name?: string) => {
     try {
       setInstalling(true);
       // Registry names are reverse-DNS (`io.github.user/weather`); the `/` is
       // not part of the MCP tool-name charset, so slugify before creating.
-      const payload = { name: slugifyServerName(server.name), config };
+      const payload = { name: name || slugifyServerName(server.name), config };
       const result = await apiPost('/servers', payload);
       if (!result.success) {
         showToast(result?.message || t('server.addError'), 'error');
-        return;
+        return false;
       }
       setInstalledRegistryServers((prev) => new Set(prev).add(server.name));
       showToast(t('registry.installSuccess', { name: server.title || server.name }), 'success');
+      triggerRefresh();
+      return true;
     } catch (error) {
       showToast(
         t('registry.installError', { error: error instanceof Error ? error.message : String(error) }),
         'error',
       );
+      return false;
     } finally {
       setInstalling(false);
     }
@@ -215,7 +222,7 @@ const LegacyMarket: React.FC = () => {
         onBack={handleBackToList}
         onInstall={handleRegistryInstall}
         installing={installing}
-        isInstalled={installedRegistryServers.has(selectedRegistryServer.server.name)}
+        isInstalled={installedRegistryServers.has(selectedRegistryServer.server.name) || configuredServers.some(s => s.name === slugifyServerName(selectedRegistryServer.server.name))}
         fetchVersions={fetchRegistryServerVersions}
       />
     );
@@ -397,17 +404,18 @@ export default function MarketPage() {
   const { serverName } = useParams<{ serverName?: string }>();
   const [query] = useSearchParams();
   const tab = query.get('tab');
-  const active = tab === 'registry' || tab === 'local' ? tab : 'hosted';
+  const active = tab === 'registry' || tab === 'local' || tab === 'hosted' ? tab : query.has('entry') ? 'hosted' : 'official';
 
   if (serverName) return <LegacyMarket />;
   const showHostedDetail = active === 'hosted' && query.has('entry');
 
   const tabs = [
-    { id: 'hosted', href: '/market', label: 'Catalog' },
+    { id: 'official', href: '/market', label: 'Official' },
+    { id: 'hosted', href: '/market?tab=hosted', label: 'Discovery catalog' },
     {
       id: 'local',
       href: '/market?tab=local',
-      label: 'Community catalog',
+      label: 'Third-party',
       source: 'MCPM',
       url: 'https://mcpm.sh',
     },
@@ -415,7 +423,7 @@ export default function MarketPage() {
       id: 'registry',
       href: '/market?tab=registry',
       label: 'Public registry',
-      source: t('registry.official'),
+      source: 'MCP Registry',
       url: 'https://registry.modelcontextprotocol.io',
     },
   ];
@@ -463,7 +471,7 @@ export default function MarketPage() {
           );
         })}
       </nav>
-      {active === 'hosted' ? <HostedMarket /> : <LegacyMarket />}
+      {active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : <LegacyMarket />}
     </div>
   );
 }

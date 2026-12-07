@@ -77,7 +77,7 @@ export const useRegistryData = (options?: UseRegistryDataOptions) => {
           if (data.servers && Array.isArray(data.servers)) {
             setServers(data.servers);
             // Update pagination state
-            const hasMore = data.metadata.count === limit && !!data.metadata.nextCursor;
+            const hasMore = !!data.metadata.nextCursor;
             setHasNextPage(hasMore);
             setNextCursor(data.metadata.nextCursor || null);
 

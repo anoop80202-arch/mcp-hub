@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { marketPublisher } from '../utils/elixPublisher.js';
 import { useTranslation } from 'react-i18next';
 import { MarketServer, ApiResponse, ServerConfig } from '@/types';
 import { apiGet, apiPost } from '../utils/fetchInterceptor';
@@ -8,7 +9,7 @@ import {
   saveMarketPerPage,
 } from '../utils/marketPagination';
 
-export const useMarketData = (externalServersPerPage?: number) => {
+export const useMarketData = (externalServersPerPage?: number, communityOnly = false) => {
   const { t } = useTranslation();
   const [servers, setServers] = useState<MarketServer[]>([]);
   const [allServers, setAllServers] = useState<MarketServer[]>([]);
@@ -59,10 +60,10 @@ export const useMarketData = (externalServersPerPage?: number) => {
       const data: ApiResponse<MarketServer[]> = await apiGet('/market/servers');
 
       if (data && data.success && Array.isArray(data.data)) {
-        setAllServers(data.data);
+        const visible = communityOnly ? data.data.filter(s => marketPublisher(s) !== 'official') : data.data;
+        setAllServers(visible);
         setCurrentPage(1);
-        // Apply pagination to the fetched data
-        applyPagination(data.data, 1);
+        applyPagination(visible, 1);
       } else {
         console.error('Invalid market servers data format', { data });
         setError(t('market.fetchError'));
@@ -73,7 +74,7 @@ export const useMarketData = (externalServersPerPage?: number) => {
     } finally {
       setLoading(false);
     }
-  }, [t, applyPagination]);
+  }, [t, applyPagination, communityOnly]);
 
   // Change page
   const changePage = useCallback(
@@ -119,7 +120,7 @@ export const useMarketData = (externalServersPerPage?: number) => {
     async (name: string) => {
       try {
         setLoading(true);
-        const data: ApiResponse<MarketServer> = await apiGet(`/market/servers/${name}`);
+        const data: ApiResponse<MarketServer> = await apiGet(`/market/servers/${encodeURIComponent(name)}`);
 
         if (data && data.success && data.data) {
           setCurrentServer(data.data);
@@ -158,9 +159,10 @@ export const useMarketData = (externalServersPerPage?: number) => {
         );
 
         if (data && data.success && Array.isArray(data.data)) {
-          setAllServers(data.data);
+          const visible = communityOnly ? data.data.filter(s => marketPublisher(s) !== 'official') : data.data;
+          setAllServers(visible);
           setCurrentPage(1);
-          applyPagination(data.data, 1);
+          applyPagination(visible, 1);
         } else {
           console.error('Invalid market search results format', { query, data });
           setError(t('market.searchError'));
@@ -172,7 +174,7 @@ export const useMarketData = (externalServersPerPage?: number) => {
         setLoading(false);
       }
     },
-    [t, allServers, applyPagination, fetchMarketServers],
+    [t, allServers, applyPagination, fetchMarketServers, communityOnly],
   );
 
   // Filter servers by category
@@ -193,9 +195,10 @@ export const useMarketData = (externalServersPerPage?: number) => {
         );
 
         if (data && data.success && Array.isArray(data.data)) {
-          setAllServers(data.data);
+          const visible = communityOnly ? data.data.filter(s => marketPublisher(s) !== 'official') : data.data;
+          setAllServers(visible);
           setCurrentPage(1);
-          applyPagination(data.data, 1);
+          applyPagination(visible, 1);
         } else {
           console.error('Invalid market category filter results format', { category, data });
           setError(t('market.filterError'));
@@ -207,7 +210,7 @@ export const useMarketData = (externalServersPerPage?: number) => {
         setLoading(false);
       }
     },
-    [t, fetchMarketServers, applyPagination],
+    [t, fetchMarketServers, applyPagination, communityOnly],
   );
 
   // Filter servers by tag
@@ -228,9 +231,10 @@ export const useMarketData = (externalServersPerPage?: number) => {
         );
 
         if (data && data.success && Array.isArray(data.data)) {
-          setAllServers(data.data);
+          const visible = communityOnly ? data.data.filter(s => marketPublisher(s) !== 'official') : data.data;
+          setAllServers(visible);
           setCurrentPage(1);
-          applyPagination(data.data, 1);
+          applyPagination(visible, 1);
         } else {
           console.error('Invalid market tag filter results format', { tag, data });
           setError(t('market.tagFilterError'));
@@ -242,7 +246,7 @@ export const useMarketData = (externalServersPerPage?: number) => {
         setLoading(false);
       }
     },
-    [t, fetchMarketServers, applyPagination],
+    [t, fetchMarketServers, applyPagination, communityOnly],
   );
 
   // Fetch installed servers
