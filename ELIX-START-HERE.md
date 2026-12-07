@@ -5,7 +5,7 @@ A standalone local MCP management application in the ELIX ecosystem, based on th
 ## Windows standalone mode
 
 1. From the repository root, run `Install ELIX Connect.cmd` if dependencies are not already installed.
-2. Stop the development launcher (both frontend and backend terminals). Do not run two hub instances against the same settings.
+2. Stop the development launcher (Ctrl+C in its terminal). Do not run two hub instances against the same settings.
 3. Run `npx --yes pnpm@10.34.9 run build` after pulling source changes, before standalone startup.
 4. Open `Start ELIX MCP Hub.cmd`. It launches only the compiled backend; that backend serves the compiled dashboard too. Keep the terminal open and visit http://127.0.0.1:3000/ after startup. Ctrl+C stops the service.
 
@@ -13,7 +13,7 @@ The standalone launcher binds to loopback and shares the existing local settings
 
 ## Development mode
 
-Use the existing `Start ELIX Connect.cmd` to run the backend at port 3000 and the hot-reloading Vite frontend at http://127.0.0.1:5173/. The legacy filename is retained for compatibility. Pull changes with `git pull --ff-only` on `elix-dev`. Do not use both launch modes simultaneously. Restart the launcher after this update, because the desktop mode flag is read from the process environment. Do not set ELIX_LOCAL_DESKTOP on a network-facing or reverse-proxied deployment.
+Use the existing `Start ELIX Connect.cmd` to run both the backend at port 3000 and the hot-reloading Vite frontend at http://127.0.0.1:5173/ in one foreground terminal, with labeled logs. Keep that terminal open. Ctrl+C stops both services. This launcher enables local desktop mode; the generic upstream `pnpm dev` command does not. The legacy filename is retained for compatibility. Pull changes with `git pull --ff-only` on `elix-dev`. Do not use both launch modes simultaneously. Restart the launcher after this update, because the desktop mode flag is read from the process environment. Do not set ELIX_LOCAL_DESKTOP on a network-facing or reverse-proxied deployment.
 
 ## Compatibility
 
@@ -30,7 +30,7 @@ Based on MCPHub commit `49c58e81c8806788319f9c7a2b745bcbd587b798` (the uploaded 
 1. Stop the previous MCPHub frontend and backend (Ctrl+C in their terminals) to free ports 5173 and 3000. Leave the original ELIX project untouched.
 2. Extract to a separate directory, e.g. `C:\elix-connect-preview\elix-connect`. Do not extract into the existing Git working tree.
 3. Double-click `Install ELIX Connect.cmd` once. This installs the exact pnpm version from package.json (10.34.9) and the original lockfile.
-4. Double-click `Start ELIX Connect.cmd`. Keep the two terminal windows open. Browse to http://127.0.0.1:5173/ once both are ready.
+4. Double-click `Start ELIX Connect.cmd`. Keep the launcher terminal open. Browse to http://127.0.0.1:5173/ once both services are ready.
 5. Fresh development login is normally admin / admin123; change the password before connecting real services. The launcher binds only to loopback. Do not use this as a public service. Default sample MCP servers are disabled in the fresh configuration to avoid automatically running unreviewed packages; enable them selectively if needed. Fetch requires uvx when enabled.
 
 ## Modifications
