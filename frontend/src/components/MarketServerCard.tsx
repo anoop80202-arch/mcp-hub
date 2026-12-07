@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, Star, Zap } from 'lucide-react';
 import { marketPublisher } from '@/utils/elixPublisher';
 import { PublisherTag } from '@/components/ElixPublisherGrid';
+import AppIcon from '@/components/AppIcon';
 import { Link } from 'react-router-dom';
 import { MarketServer } from '@/types';
 
@@ -49,9 +50,7 @@ const MarketServerCard: React.FC<MarketServerCardProps> = ({
     >
       <div className="p-3.5 flex-1 flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
-          <div className="hub-mono hub-market-avatar">
-            {getInitials(server.display_name || server.name)[0] || '?'}
-          </div>
+          <AppIcon name={server.display_name || server.name} identity={(server.author?.name || '')+'/'+server.name} />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
               <span

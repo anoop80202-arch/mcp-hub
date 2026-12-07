@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
+import AppIcon from '@/components/AppIcon';
 import {useAuth} from '@/contexts/AuthContext';
 import {useServerContext} from '@/contexts/ServerContext';
 import {apiGet,apiPost} from '@/utils/fetchInterceptor';
@@ -29,7 +30,7 @@ export default function WhatsAppSetup(){
   if(!localDesktopMode)return <section className="hub-card p-4"><p>WhatsApp QR pairing is available in ELIX local desktop mode only.</p><Link to="/market?tab=local">Back to Third-party</Link></section>;
   return <section className="hub-card p-5 space-y-4">
     <Link to="/market?tab=local" className="hub-btn ghost">Back to Third-party</Link>
-    <div><h2 className="hub-h1">WhatsApp setup</h2><p className="elix-catalog-note">Community project by lharries, not a Meta-published MCP server. It uses your linked device to read and send messages; only pair your own account. Review the source and tool permissions before authorizing an agent.</p><a href="https://github.com/lharries/whatsapp-mcp" target="_blank" rel="noreferrer" className="underline text-sm">Upstream source and setup guide</a></div>
+    <div><h2 className="hub-h1 flex items-center gap-3"><AppIcon name="WhatsApp" size={40}/>WhatsApp setup</h2><p className="elix-catalog-note">Community project by lharries, not a Meta-published MCP server. It uses your linked device to read and send messages; only pair your own account. Review the source and tool permissions before authorizing an agent.</p><a href="https://github.com/lharries/whatsapp-mcp" target="_blank" rel="noreferrer" className="underline text-sm">Upstream source and setup guide</a></div>
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3">
       <h3 className="font-medium">1. Prepare local bridge</h3>
       <label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={consent} disabled={running||busy} onChange={e=>setConsent(e.target.checked)}/>I consent to downloading and running this pinned community integration on my computer. Its locally stored message history may be accessed by MCP tools.</label>

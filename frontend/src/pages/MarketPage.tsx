@@ -27,6 +27,7 @@ import CursorPagination from '@/components/ui/CursorPagination';
 import HostedMarket from './HostedMarket';
 import VendorMarket from './VendorMarket';
 import WhatsAppSetup from './WhatsAppSetup';
+import AppIcon from '@/components/AppIcon';
 import { useServerContext } from '@/contexts/ServerContext';
 import MarketCategories from '@/components/MarketCategories';
 import ElixPublisherGrid from '@/components/ElixPublisherGrid';
@@ -473,7 +474,7 @@ export default function MarketPage() {
         })}
       </nav>
       {active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : <>
-        {active === 'local' && <section className="hub-card p-4 mb-4 flex items-center justify-between gap-3"><div><h2 className="font-medium">WhatsApp · community integration</h2><p className="elix-catalog-note">Guided setup, mobile QR pairing and local MCP tools.</p></div><Link to="/market?tab=whatsapp" className="hub-btn primary">Set up WhatsApp</Link></section>}
+        {active === 'local' && <section className="hub-card p-4 mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><AppIcon name="WhatsApp" size={40}/><div><h2 className="font-medium">WhatsApp · community integration</h2><p className="elix-catalog-note">Guided setup, mobile QR pairing and local MCP tools.</p></div></div><Link to="/market?tab=whatsapp" className="hub-btn primary">Set up WhatsApp</Link></section>}
         <LegacyMarket />
       </>}
     </div>

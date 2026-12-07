@@ -5,6 +5,7 @@ import { ArrowLeft, ExternalLink, Search } from 'lucide-react';
 import { micromark } from 'micromark';
 import MarketCategories from '@/components/MarketCategories';
 import MarketServerCard from '@/components/MarketServerCard';
+import AppIcon from '@/components/AppIcon';
 import ElixPublisherGrid from '@/components/ElixPublisherGrid';
 import { knownPublisher } from '@/utils/elixPublisher';
 import ServerForm from '@/components/ServerForm';
@@ -239,7 +240,7 @@ function HostedMarketDetail({ entry }: { entry: string }) {
     <section className="hub-card p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="hub-h1 break-words">{displayName}</h1>
+          <h1 className="hub-h1 break-words flex items-center gap-3"><AppIcon name={displayName} identity={author+'/'+name} size={36}/>{displayName}</h1>
           <p className="hub-mono text-[13px] break-all text-[var(--hub-ink-3)]">
             @{author}/{name}
           </p>

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Package, Globe, Check, Plus } from 'lucide-react';
 import { knownPublisher } from '@/utils/elixPublisher';
 import { PublisherTag } from '@/components/ElixPublisherGrid';
+import AppIcon from '@/components/AppIcon';
 import { RegistryServerEntry } from '@/types';
 
 interface RegistryServerCardProps {
@@ -58,21 +59,7 @@ const RegistryServerCard: React.FC<RegistryServerCardProps> = ({ serverEntry, on
     >
       <div className="p-3.5 flex-1 flex flex-col gap-2.5">
         <div className="flex items-start gap-2">
-          {icon ? (
-            <img
-              src={icon.src}
-              alt={server.title || server.name}
-              className="rounded-md object-cover flex-shrink-0"
-              style={{ width: 28, height: 28 }}
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none';
-              }}
-            />
-          ) : (
-            <div className="hub-mono hub-market-avatar">
-              {server.name.charAt(0).toUpperCase()}
-            </div>
-          )}
+          <AppIcon name={server.title || server.name} identity={server.name} publisherIcon={icon?.src} />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
               <span

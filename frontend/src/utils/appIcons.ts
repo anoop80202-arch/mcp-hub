@@ -1,0 +1,20 @@
+import {vendorCatalog} from './elixVendorCatalog.js';
+
+const vendorIcons:Record<string,string>={github:'github',notion:'notion',figma:'figma',linear:'linear',stripe:'stripe',sentry:'sentry',supabase:'supabase',atlassian:'atlassian','cloudflare-docs':'cloudflare',cloudflare:'cloudflare','paypal-sandbox':'paypal',playwright:'playwright','google-workspace':'google',aws:'amazonaws'};
+// App association is only a visual hint. It does not change publisher verification.
+const aliases:[string,string][]=[
+ ['google calendar','googlecalendar'],['google drive','googledrive'],['google docs','googledocs'],['google sheets','googlesheets'],['google slides','googleslides'],['microsoft teams','microsoftteams'],['amazon web services','amazonaws'],['whatsapp','whatsapp'],['github','github'],['notion','notion'],['figma','figma'],['linear','linear'],['stripe','stripe'],['sentry','sentry'],['supabase','supabase'],['atlassian','atlassian'],['cloudflare','cloudflare'],['paypal','paypal'],['playwright','playwright'],['slack','slack'],['discord','discord'],['telegram','telegram'],['gmail','gmail'],['docker','docker'],['postgresql','postgresql'],['postgres','postgresql'],['youtube','youtube'],['spotify','spotify'],['google workspace','google'],['aws','amazonaws'],['microsoft','microsoft']
+];
+export function resolveAppIcon(name:string,identity='',vendorId=''):string|undefined{
+  if(vendorId&&Object.prototype.hasOwnProperty.call(vendorIcons,vendorId))return vendorIcons[vendorId];
+  const id=identity.toLowerCase().replace(/^io\.github\./,'');
+  const vendor=vendorCatalog.find(v=>v.identities.includes(id));
+  if(vendor)return vendorIcons[vendor.id];
+  // Match whole tokens only, not a random substring inside a package name.
+  const tokens=' '+(name+' '+identity).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()+' ';
+  return aliases.find(([alias])=>tokens.includes(' '+alias+' '))?.[1];
+}
+export function safePublisherIcon(url?:string):string|undefined{
+  if(!url)return;
+  try{const u=new URL(url);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}
+}

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useServerContext } from '@/contexts/ServerContext';
 import { useAuth } from '@/contexts/AuthContext';
 import ServerForm from '@/components/ServerForm';
+import AppIcon from '@/components/AppIcon';
 import { findVendors, type VendorEntry } from '@/utils/elixVendorCatalog';
 import { getServerConfigPermissionError } from '@/utils/serverPermissions';
 import { apiPost } from '@/utils/fetchInterceptor';
@@ -31,7 +32,7 @@ export default function VendorMarket() {
       const current=allServers.find(s=>s.name===v.id || (v.config?.url && s.config?.url===v.config.url));
       const permission=v.config && getServerConfigPermissionError(v.config,auth.user?.isAdmin);
       return <article key={v.id} className="hub-card p-4 flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2"><h2 className="font-medium">{v.title}</h2><span className="elix-publisher official">Official</span></div>
+        <div className="flex items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><AppIcon name={v.title} vendorId={v.id} size={36}/><h2 className="font-medium">{v.title}</h2></div><span className="elix-publisher official">Official</span></div>
         <p className="elix-catalog-note">{v.publisher} · {v.description}</p>
         <p className="elix-catalog-note">{v.setup}</p>
         <div className="flex flex-wrap gap-2 mt-auto items-center">

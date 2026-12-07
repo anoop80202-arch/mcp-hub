@@ -1,4 +1,5 @@
 import { marketPublisher } from '@/utils/elixPublisher';
+import AppIcon from '@/components/AppIcon';
 import { useAuth } from '../contexts/AuthContext';
 import { getServerConfigPermissionError } from '../utils/serverPermissions.js';
 import React, { useState } from 'react';
@@ -163,7 +164,7 @@ const MarketServerDetail: React.FC<MarketServerDetailProps> = ({
       <div className="flex justify-between items-start mb-4">
         <div>
           <h2 className="text-2xl font-bold text-gray-900 flex items-center flex-wrap">
-            {server.display_name}
+            <AppIcon name={server.display_name} identity={(server.author?.name || '')+'/'+server.name} size={36}/><span className="ml-2">{server.display_name}</span>
             <span className="text-sm font-normal text-gray-500 ml-2">({server.name})</span>
             <span className="text-sm font-normal text-gray-600 ml-4">
               {t('market.author')}: {server.author?.name || t('market.unknown')} •{' '}
