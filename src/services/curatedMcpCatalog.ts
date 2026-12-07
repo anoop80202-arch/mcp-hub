@@ -22,7 +22,7 @@ function loadSnapshot():Snapshot{
  snapshot=parsed;snapshotMtime=mtime;
  return parsed;
 }
-export interface CatalogueQuery{query?:string;category?:string;publisher?:string;page?:number}
+export interface CatalogueQuery{query?:string;category?:string;publisher?:string;page?:number;verification?:string;checkStatus?:(row:CuratedRow)=>string}
 export function pageCuratedCatalog(data:Snapshot,options:CatalogueQuery){
  const words=(options.query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
  const publisher=options.publisher||'all';
@@ -30,6 +30,7 @@ export function pageCuratedCatalog(data:Snapshot,options:CatalogueQuery){
  const categories=[...new Set(scope.flatMap(row=>row.categories))].sort();
  let matched=scope.filter(row=>{
    if(options.category&&!row.categories.includes(options.category))return false;
+   if(options.verification&&options.verification!=='all'&&options.checkStatus?.(row)!==options.verification)return false;
    const text=[row.title,row.identity,row.description,...row.categories].join(' ').toLowerCase();
    return words.every(word=>text.includes(word));
  });

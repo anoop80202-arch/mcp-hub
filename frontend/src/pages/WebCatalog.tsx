@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {Search,X,Globe,ChevronRight,Package} from 'lucide-react';
 import AppIcon from '@/components/AppIcon';
+import McpVerification, {initialCheck,type CheckResult,type CheckStatus,checkLabels} from '@/components/McpVerification';
 import {PublisherTag} from '@/components/ElixPublisherGrid';
 import Pagination from '@/components/ui/Pagination';
 import ServerForm from '@/components/ServerForm';
@@ -11,7 +12,7 @@ import {slugifyServerName} from '@/utils/serverName';
 import type {ServerConfig} from '@/types';
 import './McpStore.css';
 
-type Row={id:string;title:string;identity:string;description:string;categories:string[];publisher:'official'|'third-party'|'unverified';source:string;sources:string[];repo?:string;website?:string;detail?:string;vendorId?:string;endpoint?:string;icon?:string;deprecated?:boolean};
+type Row={id:string;title:string;identity:string;description:string;categories:string[];publisher:'official'|'third-party'|'unverified';source:string;sources:string[];repo?:string;website?:string;detail?:string;vendorId?:string;endpoint?:string;icon?:string;deprecated?:boolean;verification?:CheckResult};
 type Page={items:Row[];total:number;page:number;pageSize:number;categories:string[];officialCount:number;communityCount:number};
 type Online={items:Row[];unavailable:string[]};
 const safeExternal=(u?:string)=>{try{const parsed=new URL(u||'');return parsed.protocol==='https:'&&!parsed.username&&!parsed.password?parsed.href:undefined;}catch{return undefined;}};
@@ -19,6 +20,7 @@ const labels:Record<string,string>={github:'GitHub',mcpm:'MCPM',remote:'Remote M
 export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
  const [query,setQuery]=useState('');
  const [category,setCategory]=useState('');
+ const [verification,setVerification]=useState<CheckStatus|'all'>('all');
  const [page,setPage]=useState(1);
  const [local,setLocal]=useState<{key:string;data:Page}>();
  const [error,setError]=useState('');
@@ -32,7 +34,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
  const [notice,setNotice]=useState('');
  const {triggerRefresh,allServers}=useServerContext();
  const search=query.trim();
- const key=new URLSearchParams({q:search,category,publisher:mode,page:String(page)}).toString();
+ const key=new URLSearchParams({q:search,category,publisher:mode,verification,page:String(page)}).toString();
  const data=local?.key===key?local.data:undefined;
  const onlineKey=search+'|'+mode;
  useEffect(()=>{
@@ -50,7 +52,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
  // A targeted search starts only if the local query has no matches, or the user explicitly requests more.
  useEffect(()=>{
    const requested=onlineRequest===onlineKey;
-   const missing=!!data&&data.total===0&&!category;
+   const missing=!!data&&data.total===0&&!category&&verification==='all';
    if(search.length<2||(!requested&&!missing)){setOnlineLoading(false);return;}
    const controller=new AbortController();
    setOnlineLoading(true);
@@ -63,8 +65,8 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
      });
    },requested?0:500);
    return()=>{clearTimeout(timer);controller.abort();};
- },[search,onlineKey,onlineRequest,data?.total,category]);
- const clearSearch=()=>{setQuery('');setCategory('');setPage(1);setOnline(undefined);setOnlineRequest('');setOnlineLoading(false);};
+ },[search,onlineKey,onlineRequest,data?.total,category,verification]);
+ const clearSearch=()=>{setQuery('');setCategory('');setVerification('all');setPage(1);setOnline(undefined);setOnlineRequest('');setOnlineLoading(false);};
  const changeQuery=(value:string)=>{setQuery(value);setPage(1);setOnline(undefined);setOnlineRequest('');};
  const onlineRows=online?.key===onlineKey&&search.length>=2?online.data.items:[];
  const existingIds=new Set(data?.items.map(x=>x.id)||[]);
@@ -80,11 +82,13 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
  const renderCard=(row:Row,idx:number,remote=false)=>{
    const endpoint=safeExternal(row.endpoint);
    const external=safeExternal(row.repo||row.website);
-   const connected=allServers.some(s=>s.config?.url&&s.config.url===endpoint);
+   const configured=endpoint?allServers.find(s=>s.config?.url===endpoint):undefined;
+   const connected=!!configured;
    return <article className="mcp-app-card" key={row.id} style={{animationDelay:Math.min(idx,7)*18+'ms'}}>
      <div className="mcp-app-heading"><AppIcon name={row.title} identity={row.identity} vendorId={row.vendorId} publisherIcon={row.icon} repository={row.repo} size={44}/><div className="mcp-app-text"><h3 title={row.title}>{row.title}</h3><p title={row.identity}>{row.identity}</p></div></div>
      <p className="mcp-app-description">{row.description}</p>
      <div className="mcp-app-meta"><PublisherTag kind={row.publisher}/><span>{remote?'Online result':labels[row.source]||row.source}</span></div>
+     <McpVerification baseline={row.verification||initialCheck(row.source,row.endpoint,row.vendorId)} vendorId={row.vendorId} server={configured} onChecked={()=>setRetry(n=>n+1)}/>
      <div className="mcp-app-actions">
        {row.identity.toLowerCase()==='lharries/whatsapp-mcp'?<Link to="/market?tab=whatsapp" className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:row.detail?<Link to={row.detail} className="mcp-get-button">View <ChevronRight size={13}/></Link>:endpoint&&!connected?<button className="mcp-get-button" onClick={()=>{setInstallError('');setSelected(row);}}>Set up <ChevronRight size={13}/></button>:connected?<Link to="/servers" className="mcp-get-button">Configured</Link>:external?<a href={external} target="_blank" rel="noreferrer" className="mcp-get-button">Source <ChevronRight size={13}/></a>:<span className="text-xs">Setup unavailable</span>}
        {endpoint&&external&&<a href={external} target="_blank" rel="noreferrer" className="mcp-source-link">Publisher</a>}
@@ -95,6 +99,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
    <div className="mcp-search-toolbar">
      <div className="mcp-search-field"><Search size={18}/><input aria-label="Search MCP apps" placeholder="Search apps, tools, or services" value={query} onChange={e=>changeQuery(e.target.value)}/>{query&&<button aria-label="Clear search" onClick={clearSearch}><X size={16}/></button>}</div>
      <select aria-label="Category" className="mcp-category-select" value={category} onChange={e=>{setCategory(e.target.value);setPage(1);setOnline(undefined);setOnlineRequest('');}}><option value="">All categories</option>{(local?.data.categories||[]).map(c=><option key={c}>{c}</option>)}</select>
+     <select aria-label="Connection status" className="mcp-category-select" value={verification} onChange={e=>{setVerification(e.target.value as CheckStatus|'all');setPage(1);setOnline(undefined);setOnlineRequest('');}}><option value="all">All connection states</option>{Object.entries(checkLabels).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select>
    </div>
    {notice&&<p className="mcp-store-note" role="status">{notice} <Link to="/servers" className="underline">Open servers</Link></p>}
    <div className="mcp-section-header"><div><h2>{search?'Search results':mode==='community'?'Community integrations':'Explore integrations'}</h2><p>{data?search||category?data.total.toLocaleString()+' matches':mode==='community'?data.communityCount.toLocaleString()+' community and unverified listings':data.officialCount+' company entries · '+data.communityCount.toLocaleString()+' community listings':'Local catalog · loading page'}</p></div>{search.length>=2&&<button className="mcp-search-online" onClick={()=>setOnlineRequest(onlineKey)} disabled={onlineLoading||online?.key===onlineKey}><Globe size={15}/> {onlineLoading?'Searching…':'Search online'}</button>}</div>
@@ -104,7 +109,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
      {data.total>data.pageSize&&<div className="mcp-pagination"><span>{(data.page-1)*data.pageSize+1}–{Math.min(data.page*data.pageSize,data.total)} of {data.total.toLocaleString()}</span><Pagination currentPage={data.page} totalPages={Math.ceil(data.total/data.pageSize)} onPageChange={p=>{setPage(p);}}/></div>}
    </>}
    {search.length>=2&&(onlineLoading||online?.key===onlineKey)&&<section className="mcp-online-section" aria-busy={onlineLoading}><div className="mcp-section-header"><div><h2>Online discovery</h2><p>Only results for “{search}” · no bulk synchronization</p></div></div>{onlineLoading?<p className="mcp-store-note">Searching GitHub and the public registry…</p>:<><div className="mcp-app-grid">{remoteRows.map((row,i)=>renderCard(row,i,true))}</div>{!remoteRows.length&&<p className="mcp-store-note">No additional results from available sources.</p>}{!!online?.data.unavailable.length&&<p className="mcp-store-note">Unavailable: {online.data.unavailable.join(', ')}. Your local catalog is unaffected.</p>}</>}</section>}
-   <p className="mcp-store-note">Company entries link to publisher documentation. Community and unverified listings are not endorsements; review the source before connecting. <Link to="/market?tab=registry" className="underline">Public registry</Link> · <Link to="/market?tab=hosted" className="underline">Discovery catalog</Link></p>
+   <p className="mcp-store-note">Connection filters describe catalog readiness and anonymous checks; configured-server checks are shown separately. Verified means MCP tool discovery succeeded, not tool execution or publisher authenticity. Company entries link to publisher documentation. Community and unverified listings are not endorsements; review the source before connecting. <Link to="/market?tab=registry" className="underline">Public registry</Link> · <Link to="/market?tab=hosted" className="underline">Discovery catalog</Link></p>
    {selected?.endpoint&&<div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 mcp-modal"><ServerForm mode="create" modalTitle={'Configure '+selected.title} initialData={{name:slugifyServerName(selected.title),status:'disconnected',config:{type:'streamable-http',url:selected.endpoint,documentationUrl:safeExternal(selected.website)}}} onSubmit={install} onCancel={()=>{if(!busy)setSelected(undefined);}} isSubmitting={busy} formError={installError}/></div>}
  </section>;
 }

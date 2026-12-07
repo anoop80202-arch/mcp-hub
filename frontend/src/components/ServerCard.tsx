@@ -1,5 +1,7 @@
 import { flushSync } from 'react-dom';
 import PersonalOAuthControls from './PersonalOAuthControls';
+import McpVerification,{configuredCheck} from './McpVerification';
+import '@/pages/McpStore.css';
 import ServerStagingEditor from './ServerStagingEditor';
 import { Link } from 'react-router-dom';
 import { useState, useRef, useEffect, useId, type CSSProperties, type ReactNode } from 'react';
@@ -735,6 +737,7 @@ const ServerCard = ({
                 className="hub-server-card-status"
               />
             )}
+            {canManage&&<McpVerification baseline={configuredCheck(server)} server={server}/>}
             {enabled && server.recovery && (
               <div className="text-xs mt-1" style={{ color: 'var(--hub-ink-3)', maxWidth: 160 }}>
                 <div>

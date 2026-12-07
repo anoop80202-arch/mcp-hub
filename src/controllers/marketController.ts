@@ -25,7 +25,10 @@ export const getCuratedMarketCatalog=(req:Request,res:Response):void=>{
   const category=typeof req.query.category==='string'?req.query.category.slice(0,128):'';
   const publisher=typeof req.query.publisher==='string'?req.query.publisher:'all';
   const page=Number(req.query.page||1);
-  res.json({success:true,data:getCuratedMcpPage({query:q,category,publisher,page})});
+  const verification=typeof req.query.verification==='string'?req.query.verification:'all';
+  const check=(row:import('../services/curatedMcpCatalog.js').CuratedRow)=>(row.vendorId?cachedOfficialCheck(row.vendorId):undefined)||initialCatalogCheck(row);
+  const result=getCuratedMcpPage({query:q,category,publisher,page,verification,checkStatus:row=>check(row).status});
+  res.json({success:true,data:{...result,items:result.items.map(row=>({...row,verification:check(row)}))}});
  }catch{res.status(500).json({success:false,message:'Local curated catalog unavailable'});}
 };
 export const searchOnlineMarketCatalog=async(req:Request,res:Response):Promise<void>=>{
@@ -33,7 +36,7 @@ export const searchOnlineMarketCatalog=async(req:Request,res:Response):Promise<v
  catch{res.status(502).json({success:false,message:'Online search unavailable'});}
 };
 
-import {checkOfficialServer,isProbeEligible,cachedOfficialCheck} from '../services/mcpVerification.js';
+import {checkOfficialServer,isProbeEligible,cachedOfficialCheck,initialCatalogCheck} from '../services/mcpVerification.js';
 export const verifyOfficialMarketServer=async(req:Request,res:Response):Promise<void>=>{
  const id=req.params.id;
  if(!isProbeEligible(id)){res.status(400).json({success:false,message:'This entry must be configured before checking.'});return;}

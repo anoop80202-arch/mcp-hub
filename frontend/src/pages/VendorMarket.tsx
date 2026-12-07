@@ -7,6 +7,9 @@ import { useServerContext } from '@/contexts/ServerContext';
 import { useAuth } from '@/contexts/AuthContext';
 import ServerForm from '@/components/ServerForm';
 import AppIcon from '@/components/AppIcon';
+import McpVerification,{initialCheck,type CheckResult} from '@/components/McpVerification';
+import {useEffect} from 'react';
+import {apiGet,type ApiResponse} from '@/utils/fetchInterceptor';
 import { findVendors, vendorCatalog, type VendorEntry } from '@/utils/elixVendorCatalog';
 import { getServerConfigPermissionError } from '@/utils/serverPermissions';
 import { apiPost } from '@/utils/fetchInterceptor';
@@ -23,6 +26,9 @@ export default function VendorMarket() {
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const [saved,setSaved] = useState('');
+  const [checks,setChecks]=useState<Record<string,CheckResult>>({});
+  const refreshChecks=()=>{void apiGet<ApiResponse<Record<string,CheckResult>>>('/market/verification').then(r=>{if(r.success&&r.data)setChecks(r.data);});};
+  useEffect(()=>{refreshChecks();},[]);
   const {allServers,triggerRefresh} = useServerContext();
   const {auth} = useAuth();
   const install = async (payload:{name:string;config:ServerConfig}) => {
@@ -44,6 +50,7 @@ export default function VendorMarket() {
         <div className="mcp-app-heading"><AppIcon name={v.title} identity={v.publisher} vendorId={v.id} repository={v.docs.startsWith('https://github.com/')?v.docs:undefined} size={44}/><div className="mcp-app-text"><h3 title={v.title}>{v.title}</h3><p>{v.publisher}</p></div></div>
         <p className="mcp-app-description">{v.description}</p>
         <div className="mcp-app-meta"><span className="elix-publisher official">Official</span><span>{v.category||'Publisher maintained'}</span></div>
+        <McpVerification baseline={checks[v.id]||initialCheck('official',v.config?.url,v.id)} vendorId={v.id} server={current} onChecked={refreshChecks}/>
         <div className="mcp-app-actions">
           {current ? <Link to="/servers" className="mcp-get-button">{current.status}</Link> : v.config ? <button className="mcp-get-button" disabled={Boolean(permission)} onClick={()=>{setError('');setSelected(v);}}>Configure <ChevronRight size={13}/></button> : <a className="mcp-get-button" href={v.docs} target="_blank" rel="noreferrer">Setup guide <ChevronRight size={13}/></a>}
           {v.config&&<a className="mcp-source-link" href={v.docs} target="_blank" rel="noreferrer">Publisher</a>}

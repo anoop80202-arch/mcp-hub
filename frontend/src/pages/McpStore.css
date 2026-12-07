@@ -44,3 +44,14 @@
 @keyframes mcp-pulse{from{opacity:.65}to{opacity:1}}
 @media(max-width:620px){.mcp-search-toolbar{grid-template-columns:1fr}.mcp-store-tab{min-width:0;padding:7px 12px}.mcp-section-header h2{font-size:18px}}
 @media(prefers-reduced-motion:reduce){.mcp-store-shell *,.mcp-store-view *{animation:none!important;transition:none!important;transform:none!important}}
+
+.mcp-search-toolbar{grid-template-columns:minmax(0,1fr) minmax(130px,200px) minmax(145px,210px)}
+.mcp-verification{display:flex;flex-direction:column;gap:4px;min-width:0}
+.mcp-verification-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mcp-check-state{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:550;line-height:1.4;color:#68707d}
+.mcp-check-state>span{width:7px;height:7px;border-radius:50%;background:currentColor;flex-shrink:0}
+.mcp-check-verified{color:#197844}.mcp-check-auth_required,.mcp-check-setup_required{color:#9a650e}.mcp-check-unavailable{color:#bd4141}
+.mcp-check-button{font-size:11px;font-weight:600;color:#1264cd;border-radius:10px;padding:3px 7px;background:#edf4ff;transition:background .18s}
+.mcp-check-button:disabled{opacity:.6}.mcp-check-button:hover{background:#e1edff}
+.mcp-check-detail{font-size:10px;color:#68707d;line-height:1.4;overflow-wrap:anywhere}
+@media(max-width:780px){.mcp-search-toolbar{grid-template-columns:1fr}}
