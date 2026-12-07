@@ -11,7 +11,7 @@ const REGISTRY_BASE_URL = 'https://registry.modelcontextprotocol.io/v0.1';
  */
 export const getAllRegistryServers = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { cursor, limit, search } = req.query;
+    const { cursor, limit, search, version } = req.query;
 
     // Build URL with query parameters
     const url = new URL(`${REGISTRY_BASE_URL}/servers`);
@@ -24,6 +24,7 @@ export const getAllRegistryServers = async (req: Request, res: Response): Promis
         url.searchParams.append('limit', limit);
       }
     }
+    if (version === 'latest') url.searchParams.set('version', 'latest');
     if (search && typeof search === 'string') {
       url.searchParams.append('search', search);
     }
