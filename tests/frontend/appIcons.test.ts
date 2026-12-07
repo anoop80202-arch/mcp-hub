@@ -12,3 +12,11 @@ test('publisher image URLs are limited to HTTPS without embedded credentials',()
  expect(safePublisherIcon('http://localhost:3000/api/servers')).toBeUndefined();
  expect(safePublisherIcon('https://user:pass@example.com/a')).toBeUndefined();
 });
+
+test('specific catalogue app icons resolve without mistaking git for GitHub',()=>{
+ expect(resolveAppIcon('MongoDB MCP')).toBe('mongodb');
+ expect(resolveAppIcon('Google Maps')).toBe('googlemaps');
+ expect(resolveAppIcon('GitHub MCP','github/github-mcp-server')).toBe('github');
+ expect(resolveAppIcon('GitLab')).toBe('gitlab');
+ expect(resolveAppIcon('Obsidian notes')).toBe('obsidian');
+});

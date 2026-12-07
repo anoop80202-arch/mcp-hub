@@ -19,6 +19,7 @@ interface MarketServerCardProps {
   transports?: string[];
   featured?: boolean;
   publisher?: import('@/utils/elixPublisher').Publisher;
+  publisherIcon?: string;
 }
 
 const getInitials = (name: string) =>
@@ -37,6 +38,7 @@ const MarketServerCard: React.FC<MarketServerCardProps> = ({
   transports,
   featured,
   publisher,
+  publisherIcon,
 }) => {
   const { t } = useTranslation();
   const tags = (server.tags || []).slice(0, 3);
@@ -50,7 +52,7 @@ const MarketServerCard: React.FC<MarketServerCardProps> = ({
     >
       <div className="p-3.5 flex-1 flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
-          <AppIcon name={server.display_name || server.name} identity={(server.author?.name || '')+'/'+server.name} />
+          <AppIcon name={server.display_name || server.name} identity={(server.author?.name || '')+'/'+server.name} publisherIcon={publisherIcon} />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
               <span

@@ -10,6 +10,7 @@ import {
   ServerConfig,
 } from '@/types';
 import ServerForm from './ServerForm';
+import AppIcon from './AppIcon';
 import {getRegistryCommand,registryPackageArgs,supportedRemote,validateRegistryInstall} from '../utils/registryInstall.js';
 import { slugifyServerName } from '../utils/serverName.js';
 
@@ -451,20 +452,7 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
 
         <div className="flex items-start space-x-4">
           {/* Icon */}
-          {icon ? (
-            <img
-              src={icon.src}
-              alt={server.title}
-              className="w-20 h-20 rounded-lg object-cover flex-shrink-0"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-            />
-          ) : (
-            <div className="w-20 h-20 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center text-white text-3xl font-semibold flex-shrink-0">
-              M
-            </div>
-          )}
+          <AppIcon name={server.title || server.name} identity={server.name} publisherIcon={icon?.src} size={48}/>
 
           {/* Title and metadata */}
           <div className="flex-1">

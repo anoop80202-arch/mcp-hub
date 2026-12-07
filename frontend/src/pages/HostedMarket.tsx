@@ -35,6 +35,8 @@ interface CatalogServer {
   tags: string[];
   github: { stars: number };
   toolCount?: number;
+  icon?: string;
+  icons?: {src:string;theme?:string}[];
 }
 
 interface CatalogDetail extends CatalogServer {
@@ -603,6 +605,7 @@ function HostedMarketList({ filters, hidden }: { filters: URLSearchParams; hidde
           tags: server.tags,
         }}
         publisher={knownPublisher(server.author + '/' + server.name)}
+        publisherIcon={server.icons?.find(icon=>!icon.theme||icon.theme==='light')?.src || server.icons?.[0]?.src || server.icon}
         stars={server.github.stars}
         toolCount={server.toolCount}
         transports={server.transports}
