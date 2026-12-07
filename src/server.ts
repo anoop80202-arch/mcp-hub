@@ -52,6 +52,7 @@ import { closeHttpServer } from './utils/serverShutdown.js';
 import { formatBoundAddress, listenOnAddress, resolveDisplayHost } from './utils/listenAddress.js';
 import { exitAfterBindFailure } from './utils/bindFailureExit.js';
 import { logger } from './utils/logger.js';
+import { assertLocalDesktopConfiguration, localDesktopGuard } from './utils/localDesktop.js';
 
 /**
  * Get the directory of the current module
@@ -82,7 +83,9 @@ export class AppServer {
   private disableWeb: boolean;
 
   constructor() {
+    assertLocalDesktopConfiguration(config.host);
     this.app = express();
+    this.app.use(localDesktopGuard);
     this.app.use(replicaRequestContext);
     this.app.set('trust proxy', resolveTrustProxySetting());
     // Delegate-based CORS so the Host header is available for the same-host

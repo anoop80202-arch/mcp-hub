@@ -16,6 +16,7 @@ import {
 } from '../dao/DaoFactory.js';
 import { getBetterAuthRuntimeConfig } from '../services/betterAuthConfig.js';
 import { logger } from '../utils/logger.js';
+import { isLocalDesktopModeEnabled, isLocalDesktopRequest } from '../utils/localDesktop.js';
 
 const dataService: DataService = getDataService();
 
@@ -68,7 +69,10 @@ export const getRuntimeConfig = (req: Request, res: Response): void => {
 export const getPublicConfig = async (req: Request, res: Response): Promise<void> => {
   try {
     const systemConfig = await getSystemConfigDao().get();
-    const skipAuth = systemConfig?.routing?.skipAuth || false;
+    const localDesktopMode = isLocalDesktopRequest(req);
+    const skipAuth = isLocalDesktopModeEnabled()
+      ? localDesktopMode
+      : systemConfig?.routing?.skipAuth || false;
     const betterAuth = await getBetterAuthRuntimeConfig(systemConfig);
     let permissions = {};
     if (skipAuth) {
@@ -89,8 +93,9 @@ export const getPublicConfig = async (req: Request, res: Response): Promise<void
       data: {
         dashboardName: systemConfig?.dashboardName || '',
         skipAuth,
+        ...(localDesktopMode ? { localDesktopMode: true } : {}),
         allowRegistration:
-          systemConfig?.auth?.allowRegistration === true &&
+          !localDesktopMode && systemConfig?.auth?.allowRegistration === true &&
           !betterAuth.disablePasswordLogin,
         permissions,
         betterAuth,

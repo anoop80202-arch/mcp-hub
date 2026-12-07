@@ -4,6 +4,7 @@ cd /d "%~dp0"
 if not exist "node_modules\tsx\dist\cli.mjs" (echo Run Install ELIX Connect.cmd first. & pause & exit /b 1)
 if not exist "node_modules\vite\bin\vite.js" (echo Run Install ELIX Connect.cmd first. & pause & exit /b 1)
 set "MCPHUB_HOST=127.0.0.1"
+set "ELIX_LOCAL_DESKTOP=true"
 set "PORT=3000"
 set "NODE_ENV=development"
 set "MCPHUB_SETTING_PATH=%CD%\data\mcp_settings.dev.json"

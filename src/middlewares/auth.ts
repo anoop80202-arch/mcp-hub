@@ -10,6 +10,7 @@ import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { scheduleBearerKeyUsage } from '../utils/bearerKeyUsage.js';
 import { getBearerTokenFromHeaders, getForwardAuthTokenFromHeaders } from '../utils/bearerAuth.js';
 import { logger } from '../utils/logger.js';
+import { isLocalDesktopModeEnabled, isLocalDesktopRequest } from '../utils/localDesktop.js';
 
 const isTestEnv =
   process.env.NODE_ENV === 'test' ||
@@ -114,6 +115,14 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
     return;
   }
 
+  // The desktop launcher uses the existing credential-ineligible guest principal.
+  // Evaluate the same local request policy as public config, even with stale browser tokens.
+  if (isLocalDesktopRequest(req) && isDashboardApiRequest(req)) {
+    (req as any).user = createSkipAuthUser();
+    next();
+    return;
+  }
+
   // Authentication policy must reflect updates made by other DB instances.
   const systemConfig = await getSystemConfigDao().get();
   const routingConfig = systemConfig?.routing || {
@@ -184,7 +193,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
   const queryToken = req.query.token as string;
   const token = headerToken || queryToken;
 
-  if (!token && routingConfig.skipAuth && isDashboardApiRequest(req)) {
+  if (!token && !isLocalDesktopModeEnabled() && routingConfig.skipAuth && isDashboardApiRequest(req)) {
     (req as any).user = createSkipAuthUser();
     next();
     return;

@@ -7,6 +7,7 @@ if not exist "node_modules" (echo Run Install ELIX Connect.cmd first. & pause & 
 if not exist "dist\index.js" (echo Run npx --yes pnpm@10.34.9 run build first. & pause & exit /b 1)
 if not exist "frontend\dist\index.html" (echo Run npx --yes pnpm@10.34.9 run build first. & pause & exit /b 1)
 set "MCPHUB_HOST=127.0.0.1"
+set "ELIX_LOCAL_DESKTOP=true"
 set "PORT=3000"
 set "NODE_ENV=production"
 set "MCPHUB_SETTING_PATH=%CD%\data\mcp_settings.dev.json"

@@ -15,6 +15,7 @@ const initialState: AuthState = {
 // Create auth context
 const AuthContext = createContext<{
   auth: AuthState;
+  localDesktopMode: boolean;
   login: (
     username: string,
     password: string,
@@ -24,6 +25,7 @@ const AuthContext = createContext<{
   logout: () => void;
 }>({
   auth: initialState,
+  localDesktopMode: false,
   login: async () => ({ success: false }),
   loginWithPasskey: async () => ({ success: false }),
   register: async () => false,
@@ -33,12 +35,15 @@ const AuthContext = createContext<{
 // Auth provider component
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [auth, setAuth] = useState<AuthState>(initialState);
+  const [localDesktopMode, setLocalDesktopMode] = useState(false);
 
   // Load user if token exists
   useEffect(() => {
     const loadUser = async () => {
       // First check if authentication should be skipped
-      const { skipAuth, permissions } = await getPublicConfig();
+      const { skipAuth, permissions, localDesktopMode } = await getPublicConfig();
+      setLocalDesktopMode(localDesktopMode === true);
+      if (localDesktopMode) authService.removeToken();
 
       if (skipAuth) {
         // If authentication is disabled, set user as authenticated with a dummy user
@@ -214,6 +219,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Logout function
   const logout = (): void => {
+    if (localDesktopMode) return;
     authService.logout();
     setAuth({
       ...initialState,
@@ -222,7 +228,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ auth, login, loginWithPasskey, register, logout }}>
+    <AuthContext.Provider value={{ auth, localDesktopMode, login, loginWithPasskey, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

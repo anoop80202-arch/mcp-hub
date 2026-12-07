@@ -51,7 +51,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { auth, logout } = useAuth();
+  const { auth, logout, localDesktopMode } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [showNewVersionInfo, setShowNewVersionInfo] = useState(false);
   const [showAboutDialog, setShowAboutDialog] = useState(false);
@@ -63,7 +63,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
   const menuRef = useRef<HTMLDivElement>(null);
 
   const accountRouteActive = isAccountRoute(location.pathname);
-  const displayName = auth.user?.username || t('auth.user');
+  const displayName = localDesktopMode ? t('nav.workspace') : auth.user?.username || t('auth.user');
   const isChineseLocale = (i18n.resolvedLanguage || i18n.language || '').startsWith('zh');
 
   // Check for new version on login and component mount.
@@ -201,7 +201,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
               <div className="truncate text-[13px] font-medium leading-tight text-[var(--hub-ink)]">
                 {displayName}
               </div>
-              {auth.user?.isAdmin && (
+              {!localDesktopMode && auth.user?.isAdmin && (
                 <div className="truncate text-[11px] leading-tight text-[var(--hub-ink-3)]">
                   {t('users.admin')}
                 </div>
@@ -228,6 +228,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
           ].join(' ')}
         >
           {/* Account & Security */}
+          {!localDesktopMode && <>
           <div className="hub-sect px-2.5 pt-1.5 pb-1">{t('nav.account')}</div>
           {ACCOUNT_MENU_ITEMS.map((item) => {
             const isItemActive = Boolean(
@@ -256,6 +257,8 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
           })}
 
           <div className="my-1 border-t border-[var(--hub-line-2)]" role="separator" />
+
+          </>}
 
           {/* About & Community */}
           <button
@@ -308,6 +311,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
             </a>
           )}
 
+          {!localDesktopMode && <>
           <div className="my-1 border-t border-[var(--hub-line-2)]" role="separator" />
 
           {/* Session */}
@@ -324,6 +328,7 @@ const UserProfileMenu: React.FC<UserProfileMenuProps> = ({ collapsed, version, o
             <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate">{t('app.logout')}</span>
           </button>
+          </>}
         </div>
       )}
 

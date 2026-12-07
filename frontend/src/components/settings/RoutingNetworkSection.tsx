@@ -4,6 +4,7 @@ import { Network, ShieldCheck } from 'lucide-react';
 import { PermissionChecker } from '@/components/PermissionChecker';
 import FakeIpExceptionsSettings from '@/components/FakeIpExceptionsSettings';
 import { PERMISSIONS } from '@/constants/permissions';
+import { useAuth } from '@/contexts/AuthContext';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import { useSettingsDraft } from '@/hooks/useSettingsDraft';
 import type { Server } from '@/types';
@@ -30,6 +31,7 @@ export const RoutingNetworkSection: React.FC<RoutingNetworkSectionProps> = ({
   onDirtyChange,
 }) => {
   const { t } = useTranslation();
+  const { localDesktopMode } = useAuth();
   const { routingConfig, allowedCidrs, fakeIpExceptions, initialLoading } = useRuntimeSettings();
   const {
     isSectionSaving,
@@ -114,14 +116,16 @@ export const RoutingNetworkSection: React.FC<RoutingNetworkSectionProps> = ({
               }
             />
 
-            <SettingsToggleRow
-              id="skip-auth"
-              label={t('settings.skipAuth')}
-              description={t('settings.skipAuthDescription')}
-              checked={routingConfig.skipAuth}
-              disabled={routingBusy}
-              onCheckedChange={(checked) => void updateRoutingConfig('skipAuth', checked)}
-            />
+            {!localDesktopMode && (
+              <SettingsToggleRow
+                id="skip-auth"
+                label={t('settings.skipAuth')}
+                description={t('settings.skipAuthDescription')}
+                checked={routingConfig.skipAuth}
+                disabled={routingBusy}
+                onCheckedChange={(checked) => void updateRoutingConfig('skipAuth', checked)}
+              />
+            )}
 
             <SettingsRow
               htmlFor="json-body-limit"

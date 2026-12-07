@@ -102,6 +102,7 @@ export interface PublicConfigResponse {
   data?: {
     dashboardName?: string;
     skipAuth?: boolean;
+    localDesktopMode?: boolean;
     allowRegistration?: boolean;
     permissions?: any;
     betterAuth?: BetterAuthConfig;
@@ -123,6 +124,7 @@ export interface SystemConfigResponse {
 export const getPublicConfig = async (): Promise<{
   dashboardName?: string;
   skipAuth: boolean;
+  localDesktopMode?: boolean;
   allowRegistration?: boolean;
   permissions?: any;
   betterAuth?: BetterAuthConfig;
@@ -141,6 +143,7 @@ export const getPublicConfig = async (): Promise<{
       return {
         dashboardName: data.data?.dashboardName,
         skipAuth: data.data?.skipAuth === true,
+        localDesktopMode: data.data?.localDesktopMode === true,
         allowRegistration: data.data?.allowRegistration === true,
         permissions: data.data?.permissions || {},
         betterAuth: data.data?.betterAuth,
