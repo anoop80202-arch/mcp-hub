@@ -1,0 +1,5 @@
+GitHub repository listing: https://github.com/punkpeye/awesome-mcp-servers (MIT, existing snapshot)
+Remote listing: https://github.com/punkpeye/awesome-remote-mcp-servers (MIT)
+Vendor source: https://github.com/VoltAgent/official-mcp-servers (MIT); restricted to selected recognizable company-owned domains and GitHub organizations. Documentation links are not independent audits of live connections.
+MCPM: existing servers.json metadata only.
+Unknown publisher relationships remain unverified; never treat listing as install consent.
