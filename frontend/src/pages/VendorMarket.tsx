@@ -1,15 +1,24 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import {Search,X,ChevronRight} from 'lucide-react';
+import Pagination from '@/components/ui/Pagination';
+import './McpStore.css';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useServerContext } from '@/contexts/ServerContext';
 import { useAuth } from '@/contexts/AuthContext';
 import ServerForm from '@/components/ServerForm';
 import AppIcon from '@/components/AppIcon';
-import { findVendors, type VendorEntry } from '@/utils/elixVendorCatalog';
+import { findVendors, vendorCatalog, type VendorEntry } from '@/utils/elixVendorCatalog';
 import { getServerConfigPermissionError } from '@/utils/serverPermissions';
 import { apiPost } from '@/utils/fetchInterceptor';
 import type { ServerConfig } from '@/types';
 export default function VendorMarket() {
-  const [query,setQuery] = useState('');
+  const [params,setParams]=useSearchParams();
+  const query=params.get('q')||'';
+  const setQuery=(q:string)=>{const next=new URLSearchParams(params);if(q)next.set('q',q);else next.delete('q');setParams(next,{replace:true});setPage(1);};
+  const [page,setPage]=useState(1);
+  const matches=findVendors(query);
+  const currentPage=Math.min(page,Math.max(1,Math.ceil(matches.length/24)));
+  const visible=matches.slice((currentPage-1)*24,currentPage*24);
   const [selected,setSelected] = useState<VendorEntry>();
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -24,24 +33,26 @@ export default function VendorMarket() {
       setSaved(payload.name);setSelected(undefined);triggerRefresh();
     } finally {setBusy(false);}
   };
-  return <div>
-    <p className="elix-catalog-note mb-3">Company-published integrations reviewed against vendor documentation. Availability and authentication depend on the provider. This reviewed collection is not the entire MCP ecosystem.</p>
-    <input className="hub-input w-full mb-4" aria-label="Search official servers" placeholder="Search companies or apps" value={query} onChange={e=>setQuery(e.target.value)} />
+  return <div className="mcp-store-view">
+    <div className="mcp-search-field"><Search size={18}/><input aria-label="Search official servers" placeholder="Search companies or apps" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button aria-label="Clear search" onClick={()=>setQuery('')}><X size={16}/></button>}</div>
+    <div className="mcp-section-header"><div><h2>Official integrations</h2><p>{query?matches.length+' matches':vendorCatalog.length+' company-published server entries and directories'}</p></div></div>
     {saved && <div role="status" className="hub-card p-3 mb-3">Configuration saved for {saved}. Check server status and complete provider authorization in <Link to="/servers" className="underline">Servers</Link>. Saved does not mean connected.</div>}
-    <div className="elix-card-grid">{findVendors(query).map(v=>{
+    <div className="mcp-app-grid">{visible.map((v,i)=>{
       const current=allServers.find(s=>s.name===v.id || (v.config?.url && s.config?.url===v.config.url));
       const permission=v.config && getServerConfigPermissionError(v.config,auth.user?.isAdmin);
-      return <article key={v.id} className="hub-card p-4 flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><AppIcon name={v.title} vendorId={v.id} size={36}/><h2 className="font-medium">{v.title}</h2></div><span className="elix-publisher official">Official</span></div>
-        <p className="elix-catalog-note">{v.publisher} · {v.description}</p>
-        <p className="elix-catalog-note">{v.setup}</p>
-        <div className="flex flex-wrap gap-2 mt-auto items-center">
-          <a className="hub-btn ghost" href={v.docs} target="_blank" rel="noreferrer">Publisher guide</a>
-          {current ? <span className="elix-catalog-note">{current.status}</span> : v.config ? <button className="hub-btn primary" disabled={Boolean(permission)} onClick={()=>{setError('');setSelected(v);}}>Configure</button> : <span className="elix-catalog-note">Provider setup required</span>}
+      return <article key={v.id} className="mcp-app-card" style={{animationDelay:Math.min(i,7)*18+'ms'}}>
+        <div className="mcp-app-heading"><AppIcon name={v.title} identity={v.publisher} vendorId={v.id} repository={v.docs.startsWith('https://github.com/')?v.docs:undefined} size={44}/><div className="mcp-app-text"><h3 title={v.title}>{v.title}</h3><p>{v.publisher}</p></div></div>
+        <p className="mcp-app-description">{v.description}</p>
+        <div className="mcp-app-meta"><span className="elix-publisher official">Official</span><span>{v.category||'Publisher maintained'}</span></div>
+        <div className="mcp-app-actions">
+          {current ? <Link to="/servers" className="mcp-get-button">{current.status}</Link> : v.config ? <button className="mcp-get-button" disabled={Boolean(permission)} onClick={()=>{setError('');setSelected(v);}}>Configure <ChevronRight size={13}/></button> : <a className="mcp-get-button" href={v.docs} target="_blank" rel="noreferrer">Setup guide <ChevronRight size={13}/></a>}
+          {v.config&&<a className="mcp-source-link" href={v.docs} target="_blank" rel="noreferrer">Publisher</a>}
         </div>
       </article>;
     })}</div>
-    {!findVendors(query).length && <p role="status">No reviewed company entry matches. Search the public registry for more servers.</p>}
+    {!matches.length && <p role="status" className="mcp-empty">No reviewed company entry matches. Explore additional servers in the main store.</p>}
+    {matches.length>24&&<div className="mcp-pagination"><span>{(currentPage-1)*24+1}–{Math.min(currentPage*24,matches.length)} of {matches.length}</span><Pagination currentPage={currentPage} totalPages={Math.ceil(matches.length/24)} onPageChange={setPage}/></div>}
+    <p className="mcp-store-note">Company-owned documentation or repository links. Not all entries have a one-click preset; follow the publisher's setup instructions.</p>
     {selected?.config && <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"><ServerForm mode="create" modalTitle={'Configure '+selected.title} initialData={{name:selected.id,status:'disconnected',config:selected.config}} onSubmit={install} onCancel={()=>{if(!busy)setSelected(undefined);}} isSubmitting={busy} formError={error}/></div>}
   </div>;
 }

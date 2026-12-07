@@ -28,6 +28,7 @@ import HostedMarket from './HostedMarket';
 import VendorMarket from './VendorMarket';
 import WhatsAppSetup from './WhatsAppSetup';
 import WebCatalog from './WebCatalog';
+import './McpStore.css';
 import AppIcon from '@/components/AppIcon';
 import { useServerContext } from '@/contexts/ServerContext';
 import MarketCategories from '@/components/MarketCategories';
@@ -419,71 +420,21 @@ export default function MarketPage() {
   const showHostedDetail = active === 'hosted' && query.has('entry');
 
   const tabs = [
-    { id: 'web', href: '/market', label: 'All MCPs' },
-    { id: 'official', href: '/market?tab=official', label: 'Official' },
-    { id: 'hosted', href: '/market?tab=hosted', label: 'Discovery catalog' },
-    {
-      id: 'local',
-      href: '/market?tab=local',
-      label: 'Third-party',
-      source: 'MCPM',
-      url: 'https://mcpm.sh',
-    },
-    {
-      id: 'registry',
-      href: '/market?tab=registry',
-      label: 'Public registry',
-      source: 'MCP Registry',
-      url: 'https://registry.modelcontextprotocol.io',
-    },
+    {id:'web',href:'/market',label:'Explore'},
+    {id:'official',href:'/market?tab=official',label:'Official'},
+    {id:'local',href:'/market?tab=local',label:'Third-party'},
   ];
 
   return (
-    <div>
+    <div className="mcp-store-shell">
       <h1 hidden={showHostedDetail} className="hub-h1 mb-5">
         MCP Store
       </h1>
       {!showHostedDetail && <p className="elix-catalog-note mb-5">Discover and connect MCP servers to your ELIX agent.</p>}
-      <nav
-        aria-label={t('nav.market')}
-        className={
-          showHostedDetail
-            ? 'hidden'
-            : 'mb-5 flex flex-wrap gap-x-1.5 border-b border-[var(--hub-line)]'
-        }
-      >
-        {tabs.map(({ id, href, label, source, url }) => {
-          const selected = id === active || (id==='local' && active==='whatsapp');
-          return (
-            <div
-              key={id}
-              className="flex items-center gap-1.5 border-b-2 px-3 text-sm"
-              style={{
-                borderColor: selected ? 'var(--hub-ink)' : 'transparent',
-                color: selected ? 'var(--hub-ink)' : 'var(--hub-ink-3)',
-                fontWeight: selected ? 500 : 400,
-              }}
-            >
-              <Link to={href} aria-current={selected ? 'page' : undefined} className="py-2">
-                {label}
-              </Link>
-              {url && (
-                <a
-                  href={url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hub-mono text-[11px] text-[var(--hub-ink-3)]"
-                >
-                  ({source})
-                </a>
-              )}
-            </div>
-          );
-        })}
-      </nav>
-      {active === 'web' ? <WebCatalog /> : active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : <>
+      {!showHostedDetail&&<nav aria-label={t('nav.market')} className="mcp-store-tabs">{tabs.map(({id,href,label})=><Link key={id} to={href} className="mcp-store-tab" aria-current={id===active||(id==='local'&&active==='whatsapp')?'page':undefined}>{label}</Link>)}</nav>}
+      {active === 'web' ? <WebCatalog key="explore" /> : active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : <>
         {active === 'local' && <section className="hub-card p-4 mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><AppIcon name="WhatsApp" size={40}/><div><h2 className="font-medium">WhatsApp · community integration</h2><p className="elix-catalog-note">Guided setup, mobile QR pairing and local MCP tools.</p></div></div><Link to="/market?tab=whatsapp" className="hub-btn primary">Set up WhatsApp</Link></section>}
-        <LegacyMarket />
+        {active==='local'?<WebCatalog key="community" mode="community"/>:<LegacyMarket />}
       </>}
     </div>
   );

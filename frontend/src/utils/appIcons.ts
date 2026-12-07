@@ -10,7 +10,7 @@ export function resolveAppIcon(name:string,identity='',vendorId=''):string|undef
   if(vendorId&&Object.prototype.hasOwnProperty.call(vendorIcons,vendorId))return vendorIcons[vendorId];
   const id=identity.toLowerCase().replace(/^io\.github\./,'');
   const vendor=vendorCatalog.find(v=>v.identities.includes(id));
-  if(vendor)return vendorIcons[vendor.id];
+  if(vendor&&vendorIcons[vendor.id])return vendorIcons[vendor.id];
   // Match whole tokens only, not a random substring inside a package name.
   const tokens=' '+(name+' '+identity).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()+' ';
   return aliases.find(([alias])=>tokens.includes(' '+alias+' '))?.[1];

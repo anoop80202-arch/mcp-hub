@@ -1,118 +1,110 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
+import {Search,X,Globe,ChevronRight,Package} from 'lucide-react';
 import AppIcon from '@/components/AppIcon';
 import {PublisherTag} from '@/components/ElixPublisherGrid';
 import Pagination from '@/components/ui/Pagination';
-import {apiGet,type ApiResponse} from '@/utils/fetchInterceptor';
-import {getBasePath} from '@/utils/runtime';
-import {collectCatalogPages,type CatalogSlice} from '@/utils/catalogPublisherFilter';
-import {githubEntry,hostedEntry,mcpmEntry,registryEntry,mergeWebCatalog,searchWebCatalog,type GithubEntry,type HostedEntry,type WebEntry,type CatalogSource} from '@/utils/webMcpCatalog';
-import type {Publisher} from '@/utils/elixPublisher';
-import type {MarketServer,RegistryServersResponse} from '@/types';
-const sources:Record<CatalogSource,string>={registry:'MCP Registry',github:'GitHub community list',mcpm:'MCPM',hosted:'MCPHub Discovery'};
-type Feed={rows:WebEntry[];phase:'loading'|'ready'|'error';message?:string};
-type Feeds=Record<CatalogSource,Feed>;
-const initial=():Feeds=>({registry:{rows:[],phase:'loading'},github:{rows:[],phase:'loading'},mcpm:{rows:[],phase:'loading'},hosted:{rows:[],phase:'loading'}});
-let cached: {feeds:Feeds;at:number}|undefined;
+import ServerForm from '@/components/ServerForm';
+import {useServerContext} from '@/contexts/ServerContext';
+import {apiGet,apiPost,type ApiResponse} from '@/utils/fetchInterceptor';
+import {slugifyServerName} from '@/utils/serverName';
+import type {ServerConfig} from '@/types';
+import './McpStore.css';
+
+type Row={id:string;title:string;identity:string;description:string;categories:string[];publisher:'official'|'third-party'|'unverified';source:string;sources:string[];repo?:string;website?:string;detail?:string;vendorId?:string;endpoint?:string;icon?:string;deprecated?:boolean};
+type Page={items:Row[];total:number;page:number;pageSize:number;categories:string[];officialCount:number;communityCount:number};
+type Online={items:Row[];unavailable:string[]};
 const safeExternal=(u?:string)=>{try{const parsed=new URL(u||'');return parsed.protocol==='https:'&&!parsed.username&&!parsed.password?parsed.href:undefined;}catch{return undefined;}};
-export default function WebCatalog(){
- const [feeds,setFeeds]=useState<Feeds>(()=>cached&&Date.now()-cached.at<15*60*1000?cached.feeds:initial());
- const [retry,setRetry]=useState(0);
+const labels:Record<string,string>={github:'GitHub',mcpm:'MCPM',remote:'Remote MCP',official:'Publisher',registry:'MCP Registry'};
+export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
  const [query,setQuery]=useState('');
  const [category,setCategory]=useState('');
- const [source,setSource]=useState<CatalogSource|'all'>('all');
- const [publisher,setPublisher]=useState<Publisher|'all'|'community'>('all');
  const [page,setPage]=useState(1);
- const pageSize=24;
+ const [local,setLocal]=useState<{key:string;data:Page}>();
+ const [error,setError]=useState('');
+ const [online,setOnline]=useState<{key:string;data:Online}>();
+ const [onlineLoading,setOnlineLoading]=useState(false);
+ const [onlineRequest,setOnlineRequest]=useState('');
+ const [retry,setRetry]=useState(0);
+ const [selected,setSelected]=useState<Row>();
+ const [installError,setInstallError]=useState('');
+ const [busy,setBusy]=useState(false);
+ const [notice,setNotice]=useState('');
+ const {triggerRefresh,allServers}=useServerContext();
+ const search=query.trim();
+ const key=new URLSearchParams({q:search,category,publisher:mode,page:String(page)}).toString();
+ const data=local?.key===key?local.data:undefined;
+ const onlineKey=search+'|'+mode;
  useEffect(()=>{
-   if(retry===0&&cached&&Date.now()-cached.at<15*60*1000)return;
    const controller=new AbortController();
-   const local=initial();
-   setFeeds({...local});
-   const update=(key:CatalogSource,feed:Feed)=>{
-     if(controller.signal.aborted)return;
-     local[key]=feed;setFeeds({...local});
-     if(Object.values(local).every(f=>f.phase==='ready'))cached={feeds:{...local},at:Date.now()};
-   };
-   const failure=(key:CatalogSource,e:unknown,rows:WebEntry[]=[])=>update(key,{phase:'error',rows,message:e instanceof Error?e.message:'Source unavailable'});
-   void (async()=>{let baseline:WebEntry[]=[];try{
-     const r=await fetch(getBasePath().replace(/\/$/,'')+'/catalog/github-mcp.json',{signal:controller.signal});
-     if(!r.ok)throw new Error('Bundled GitHub catalogue unavailable');
-     const data=await r.json() as {entries:GithubEntry[]};
-     if(!Array.isArray(data.entries))throw new Error('Invalid GitHub catalogue');
-     baseline=data.entries.map(githubEntry);
-     update('github',{phase:'loading',rows:baseline});
-   }catch{}
+   setError('');
+   const timer=setTimeout(()=>{
+     void apiGet<ApiResponse<Page>>('/market/curated?'+key,{signal:controller.signal}).then(r=>{
+       if(controller.signal.aborted)return;
+       if(r.success&&r.data)setLocal({key,data:r.data});else setError(r.message||'Local catalogue unavailable');
+     });
+   },search?280:0);
+   return()=>{clearTimeout(timer);controller.abort();};
+ },[key,retry]);
+ // No remote catalogue request at initial open, on clearing, or browsing pages.
+ // A targeted search starts only if the local query has no matches, or the user explicitly requests more.
+ useEffect(()=>{
+   const requested=onlineRequest===onlineKey;
+   const missing=!!data&&data.total===0&&!category;
+   if(search.length<2||(!requested&&!missing)){setOnlineLoading(false);return;}
+   const controller=new AbortController();
+   setOnlineLoading(true);
+   setOnline(undefined);
+   const timer=setTimeout(()=>{
+     void apiGet<ApiResponse<Online>>('/market/search-online?'+new URLSearchParams({q:search}),{signal:controller.signal}).then(r=>{
+       if(controller.signal.aborted)return;
+       setOnlineLoading(false);
+       setOnline({key:onlineKey,data:r.success&&r.data?r.data:{items:[],unavailable:['Online search']}});
+     });
+   },requested?0:500);
+   return()=>{clearTimeout(timer);controller.abort();};
+ },[search,onlineKey,onlineRequest,data?.total,category]);
+ const clearSearch=()=>{setQuery('');setCategory('');setPage(1);setOnline(undefined);setOnlineRequest('');setOnlineLoading(false);};
+ const changeQuery=(value:string)=>{setQuery(value);setPage(1);setOnline(undefined);setOnlineRequest('');};
+ const onlineRows=online?.key===onlineKey&&search.length>=2?online.data.items:[];
+ const existingIds=new Set(data?.items.map(x=>x.id)||[]);
+ const remoteRows=onlineRows.filter(x=>!existingIds.has(x.id)&&(mode!=='community'||x.publisher!=='official'));
+ const install=async(payload:{name:string;config:ServerConfig})=>{
+   setBusy(true);setInstallError('');
    try{
-     if(controller.signal.aborted)return;
-     const live=await apiGet<ApiResponse<GithubEntry[]>>('/market/github-catalog',{signal:controller.signal});
-     if(!live.success||!Array.isArray(live.data)||live.data.length<1000)throw new Error('Live GitHub catalog unavailable; showing bundled snapshot.');
-     update('github',{phase:'ready',rows:live.data.map(githubEntry)});
-   }catch(e){failure('github',e,baseline);}})();
-   void (async()=>{try{
-     const r=await apiGet<ApiResponse<MarketServer[]>>('/market/servers',{signal:controller.signal});
-     if(!r.success||!Array.isArray(r.data))throw new Error(r.message||'MCPM catalogue unavailable');
-     update('mcpm',{phase:'ready',rows:r.data.map(mcpmEntry)});
-   }catch(e){failure('mcpm',e);}})();
-   void (async()=>{try{
-     const rows=await collectCatalogPages<HostedEntry>(async p=>{
-       const r=await apiGet<ApiResponse<CatalogSlice<HostedEntry>>>('/market/catalog?page='+p+'&pageSize=50',{signal:controller.signal});
-       if(!r.success||!r.data)throw new Error(r.message||'Discovery catalogue unavailable');return r.data;
-     },s=>s.author+'/'+s.name,controller.signal);
-     update('hosted',{phase:'ready',rows:rows.map(hostedEntry)});
-   }catch(e){failure('hosted',e);}})();
-   void (async()=>{
-     const rows:WebEntry[]=[];const seen=new Set<string>();const cursors=new Set<string>();let cursor='';
-     try{
-       for(let p=0;p<500;p++){
-         if(controller.signal.aborted)return;
-         const params=new URLSearchParams({limit:'100',version:'latest'});if(cursor)params.set('cursor',cursor);
-         const r=await apiGet<ApiResponse<RegistryServersResponse>>('/registry/servers?'+params,{signal:controller.signal});
-         if(!r.success||!Array.isArray(r.data?.servers))throw new Error(r.message||'Public registry unavailable');
-         for(const item of r.data.servers){
-           if(!item.server?.name||seen.has(item.server.name))continue;
-           seen.add(item.server.name);
-           if(item._meta?.['io.modelcontextprotocol.registry/official']?.status!=='deleted')rows.push(registryEntry(item));
-         }
-         const next=r.data.metadata?.nextCursor;
-         update('registry',{rows:[...rows],phase:next?'loading':'ready'});
-         if(!next)return;
-         if(cursors.has(next))throw new Error('Registry repeated a pagination cursor');
-         cursors.add(next);cursor=next;
-       }
-       throw new Error('Registry pagination safety limit reached; loaded results are partial.');
-     }catch(e){failure('registry',e,[...rows]);}
-   })();
-   return()=>controller.abort();
- },[retry]);
- const rows=useMemo(()=>mergeWebCatalog([feeds.registry.rows,feeds.mcpm.rows,feeds.hosted.rows,feeds.github.rows]),[feeds]);
- const categories=useMemo(()=>[...new Set(rows.flatMap(r=>r.categories))].sort(),[rows]);
- const filtered=useMemo(()=>searchWebCatalog(rows,query,category,publisher,source),[rows,query,category,publisher,source]);
- const current=Math.min(page,Math.max(1,Math.ceil(filtered.length/pageSize)));
- const visible=filtered.slice((current-1)*pageSize,current*pageSize);
- const incomplete=Object.values(feeds).some(f=>f.phase!=='ready');
- return <div className="space-y-4">
-   <div className="hub-card p-3 flex flex-wrap items-center justify-between gap-2"><div><strong>{rows.length.toLocaleString()} indexed MCP listings</strong><p className="elix-catalog-note">{incomplete?'Some sources are loading or unavailable; counts are provisional.':'All connected sources loaded. Duplicate repository-only listings merged when unambiguous.'}</p></div><button className="hub-btn" onClick={()=>{setPage(1);setRetry(n=>n+1);}}>Refresh catalog</button></div>
-   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">{(Object.keys(sources) as CatalogSource[]).map(key=><span key={key} title={feeds[key].message}>{sources[key]}: {feeds[key].rows.length.toLocaleString()} · {feeds[key].phase==='loading'?'syncing':feeds[key].phase==='error'?'partial/unavailable':'ready'}</span>)}</div>
-   <div className="flex flex-wrap gap-2">
-     <input className="hub-input flex-1 min-w-[180px]" aria-label="Search all MCPs" placeholder="Search apps, servers, repositories or categories" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/>
-     <select className="hub-input" aria-label="Publisher" value={publisher} onChange={e=>{setPublisher(e.target.value as typeof publisher);setPage(1);}}><option value="all">All publishers</option><option value="official">Official</option><option value="community">Community / unverified</option><option value="third-party">Known third-party</option><option value="unverified">Unverified</option></select>
-     <select className="hub-input" aria-label="Source" value={source} onChange={e=>{setSource(e.target.value as typeof source);setPage(1);}}><option value="all">All sources</option>{Object.entries(sources).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
-     <select className="hub-input max-w-[220px]" aria-label="Category" value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}><option value="">All categories</option>{categories.map(c=><option key={c}>{c}</option>)}</select>
-   </div>
-   <div className="elix-card-grid">{visible.map(row=><article className="hub-card p-3 flex flex-col gap-2" key={row.id}>
-     <div className="flex items-center gap-3"><AppIcon name={row.title} identity={row.identity} publisherIcon={row.icon} repository={row.repo} size={36}/><div className="min-w-0"><h2 className="font-medium truncate" title={row.title}>{row.title}</h2><p className="elix-catalog-note truncate" title={row.identity}>{row.identity}</p></div></div>
-     <div className="flex flex-wrap gap-2 items-center"><PublisherTag kind={row.publisher}/>{row.deprecated&&<span className="text-xs text-amber-700">Deprecated</span>}</div>
-     <p className="elix-catalog-note line-clamp-2">{row.description}</p>
-     <p className="elix-catalog-note truncate">{row.categories.join(' · ')}</p>
-     <p className="elix-catalog-note">{row.sources.map(s=>sources[s]).join(' + ')}</p>
-     <div className="flex flex-wrap gap-2 mt-auto">
-       {row.detail?<Link to={row.detail} className="hub-btn primary">View setup</Link>:safeExternal(row.repo||row.website)?<a href={safeExternal(row.repo||row.website)} className="hub-btn" target="_blank" rel="noreferrer">Repository setup</a>:<span className="elix-catalog-note">No install metadata</span>}
-       {row.detail&&safeExternal(row.repo)&&<a href={safeExternal(row.repo)} className="hub-btn ghost" target="_blank" rel="noreferrer">Source</a>}
+     const result=await apiPost('/servers',payload);
+     if(!result.success){setInstallError(result.message||'Could not save server');return;}
+     triggerRefresh();setSelected(undefined);setNotice('Configuration saved. Complete authorization and confirm connection in Servers.');
+   }finally{setBusy(false);}
+ };
+ const renderCard=(row:Row,idx:number,remote=false)=>{
+   const endpoint=safeExternal(row.endpoint);
+   const external=safeExternal(row.repo||row.website);
+   const connected=allServers.some(s=>s.config?.url&&s.config.url===endpoint);
+   return <article className="mcp-app-card" key={row.id} style={{animationDelay:Math.min(idx,7)*18+'ms'}}>
+     <div className="mcp-app-heading"><AppIcon name={row.title} identity={row.identity} vendorId={row.vendorId} publisherIcon={row.icon} repository={row.repo} size={44}/><div className="mcp-app-text"><h3 title={row.title}>{row.title}</h3><p title={row.identity}>{row.identity}</p></div></div>
+     <p className="mcp-app-description">{row.description}</p>
+     <div className="mcp-app-meta"><PublisherTag kind={row.publisher}/><span>{remote?'Online result':labels[row.source]||row.source}</span></div>
+     <div className="mcp-app-actions">
+       {row.detail?<Link to={row.detail} className="mcp-get-button">View <ChevronRight size={13}/></Link>:endpoint&&!connected?<button className="mcp-get-button" onClick={()=>{setInstallError('');setSelected(row);}}>Set up <ChevronRight size={13}/></button>:connected?<Link to="/servers" className="mcp-get-button">Configured</Link>:external?<a href={external} target="_blank" rel="noreferrer" className="mcp-get-button">Source <ChevronRight size={13}/></a>:<span className="text-xs">Setup unavailable</span>}
+       {endpoint&&external&&<a href={external} target="_blank" rel="noreferrer" className="mcp-source-link">Publisher</a>}
      </div>
-   </article>)}</div>
-   {!visible.length&&<p role="status">{incomplete?'No loaded matches yet. More sources may still be loading.':'No matches. Change search or filters.'}</p>}
-   <div className="flex flex-wrap items-center justify-between gap-2"><span className="elix-catalog-note">{filtered.length?((current-1)*pageSize+1)+'–'+Math.min(current*pageSize,filtered.length)+' of '+filtered.length.toLocaleString():'0 matches'}</span><Pagination currentPage={current} totalPages={Math.max(1,Math.ceil(filtered.length/pageSize))} onPageChange={p=>{setPage(p);window.scrollTo({top:0});}}/></div>
-   <p className="elix-catalog-note">GitHub source: <a className="underline" href="https://github.com/punkpeye/awesome-mcp-servers" target="_blank" rel="noreferrer">awesome-mcp-servers</a> (MIT, live refresh with bundled offline snapshot). Publisher-provided and repository-declared icons take precedence; associated app logos and initials are fallbacks, not publisher verification. Only configure a server after reviewing its permissions and source.</p>
- </div>;
+   </article>;
+ };
+ return <section className="mcp-store-view">
+   <div className="mcp-search-toolbar">
+     <div className="mcp-search-field"><Search size={18}/><input aria-label="Search MCP apps" placeholder="Search apps, tools, or services" value={query} onChange={e=>changeQuery(e.target.value)}/>{query&&<button aria-label="Clear search" onClick={clearSearch}><X size={16}/></button>}</div>
+     <select aria-label="Category" className="mcp-category-select" value={category} onChange={e=>{setCategory(e.target.value);setPage(1);setOnline(undefined);setOnlineRequest('');}}><option value="">All categories</option>{(local?.data.categories||[]).map(c=><option key={c}>{c}</option>)}</select>
+   </div>
+   {notice&&<p className="mcp-store-note" role="status">{notice} <Link to="/servers" className="underline">Open servers</Link></p>}
+   <div className="mcp-section-header"><div><h2>{search?'Search results':mode==='community'?'Community integrations':'Explore integrations'}</h2><p>{data?search||category?data.total.toLocaleString()+' matches':mode==='community'?data.communityCount.toLocaleString()+' community and unverified listings':data.officialCount+' company entries · '+data.communityCount.toLocaleString()+' community listings':'Local catalog · loading page'}</p></div>{search.length>=2&&<button className="mcp-search-online" onClick={()=>setOnlineRequest(onlineKey)} disabled={onlineLoading||online?.key===onlineKey}><Globe size={15}/> {onlineLoading?'Searching…':'Search online'}</button>}</div>
+   {error?<div className="mcp-empty" role="alert"><p>{error}</p><button className="mcp-get-button" onClick={()=>setRetry(n=>n+1)}>Retry</button></div>:!data?<div className="mcp-app-grid" aria-busy="true">{Array.from({length:8},(_,i)=><div key={i} className="mcp-app-card mcp-skeleton"><div/><span/><span/></div>)}</div>:<>
+     <div className="mcp-app-grid" key={key}>{data.items.map((row,i)=>renderCard(row,i))}</div>
+     {!data.items.length&&<div className="mcp-empty"><Package size={26}/><h3>No local matches</h3><p>{search.length>=2&&!category?'Searching matching online sources when available.':'Try another search or category.'}</p></div>}
+     {data.total>data.pageSize&&<div className="mcp-pagination"><span>{(data.page-1)*data.pageSize+1}–{Math.min(data.page*data.pageSize,data.total)} of {data.total.toLocaleString()}</span><Pagination currentPage={data.page} totalPages={Math.ceil(data.total/data.pageSize)} onPageChange={p=>{setPage(p);}}/></div>}
+   </>}
+   {search.length>=2&&(onlineLoading||online?.key===onlineKey)&&<section className="mcp-online-section" aria-busy={onlineLoading}><div className="mcp-section-header"><div><h2>Online discovery</h2><p>Only results for “{search}” · no bulk synchronization</p></div></div>{onlineLoading?<p className="mcp-store-note">Searching GitHub and the public registry…</p>:<><div className="mcp-app-grid">{remoteRows.map((row,i)=>renderCard(row,i,true))}</div>{!remoteRows.length&&<p className="mcp-store-note">No additional results from available sources.</p>}{!!online?.data.unavailable.length&&<p className="mcp-store-note">Unavailable: {online.data.unavailable.join(', ')}. Your local catalog is unaffected.</p>}</>}</section>}
+   <p className="mcp-store-note">Company entries link to publisher documentation. Community and unverified listings are not endorsements; review the source before connecting. <Link to="/market?tab=registry" className="underline">Public registry</Link> · <Link to="/market?tab=hosted" className="underline">Discovery catalog</Link></p>
+   {selected?.endpoint&&<div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 mcp-modal"><ServerForm mode="create" modalTitle={'Configure '+selected.title} initialData={{name:slugifyServerName(selected.title),status:'disconnected',config:{type:'streamable-http',url:selected.endpoint,documentationUrl:safeExternal(selected.website)}}} onSubmit={install} onCancel={()=>{if(!busy)setSelected(undefined);}} isSubmitting={busy} formError={installError}/></div>}
+ </section>;
 }
