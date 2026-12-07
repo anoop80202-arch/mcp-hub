@@ -20,6 +20,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Local desktop request policy tests
         run: pnpm exec jest --runInBand tests/utils/localDesktop.test.ts tests/frontend/authBootstrap.test.ts tests/scripts/dev-desktop.test.ts
+      - name: Automatic update classification tests
+        run: node --test scripts/windows-auto-update.test.js
       - name: Frontend typecheck
         run: pnpm frontend:typecheck
       - name: Build backend and frontend
