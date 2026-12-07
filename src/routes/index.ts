@@ -242,6 +242,8 @@ import {
 } from '../utils/rateLimit.js';
 
 const router = express.Router();
+import { localWhatsAppOnly, whatsappStatus, whatsappStart, whatsappStop, whatsappConfig } from '../controllers/whatsappSetupController.js';
+
 const authenticatedRouter = express.Router();
 
 export const initRoutes = async (app: express.Application): Promise<void> => {
@@ -361,6 +363,10 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.delete('/credentials/:name', updateMyCredential);
   authenticatedRouter.get('/oauth/approvals', listMyOAuthApprovals);
   authenticatedRouter.delete('/oauth/approvals/:approvalId', revokeMyOAuthApproval);
+  authenticatedRouter.get('/integrations/whatsapp', localWhatsAppOnly, whatsappStatus);
+  authenticatedRouter.post('/integrations/whatsapp/start', localWhatsAppOnly, whatsappStart);
+  authenticatedRouter.post('/integrations/whatsapp/stop', localWhatsAppOnly, whatsappStop);
+  authenticatedRouter.get('/integrations/whatsapp/config', localWhatsAppOnly, whatsappConfig);
   authenticatedRouter.get('/servers', getAllServers);
   authenticatedRouter.get('/servers/:name/share-candidates', getServerShareCandidates);
   authenticatedRouter.get('/servers/:name', getServerConfig);

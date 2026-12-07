@@ -367,6 +367,8 @@ export class AppServer {
 
     // In-flight calls still need their upstream clients until HTTP draining completes.
     await httpShutdown;
+    const { stopWhatsAppSetup } = await import('./services/whatsappSetup.js');
+    await stopWhatsAppSetup();
 
     // Close all MCP clients and stateless modern MCP exchanges.
     try {

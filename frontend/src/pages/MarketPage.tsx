@@ -26,6 +26,7 @@ import Pagination from '@/components/ui/Pagination';
 import CursorPagination from '@/components/ui/CursorPagination';
 import HostedMarket from './HostedMarket';
 import VendorMarket from './VendorMarket';
+import WhatsAppSetup from './WhatsAppSetup';
 import { useServerContext } from '@/contexts/ServerContext';
 import MarketCategories from '@/components/MarketCategories';
 import ElixPublisherGrid from '@/components/ElixPublisherGrid';
@@ -404,7 +405,7 @@ export default function MarketPage() {
   const { serverName } = useParams<{ serverName?: string }>();
   const [query] = useSearchParams();
   const tab = query.get('tab');
-  const active = tab === 'registry' || tab === 'local' || tab === 'hosted' ? tab : query.has('entry') ? 'hosted' : 'official';
+  const active = tab === 'registry' || tab === 'local' || tab === 'hosted' || tab === 'whatsapp' ? tab : query.has('entry') ? 'hosted' : 'official';
 
   if (serverName) return <LegacyMarket />;
   const showHostedDetail = active === 'hosted' && query.has('entry');
@@ -471,7 +472,10 @@ export default function MarketPage() {
           );
         })}
       </nav>
-      {active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : <LegacyMarket />}
+      {active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : <>
+        {active === 'local' && <section className="hub-card p-4 mb-4 flex items-center justify-between gap-3"><div><h2 className="font-medium">WhatsApp · community integration</h2><p className="elix-catalog-note">Guided setup, mobile QR pairing and local MCP tools.</p></div><Link to="/market?tab=whatsapp" className="hub-btn primary">Set up WhatsApp</Link></section>}
+        <LegacyMarket />
+      </>}
     </div>
   );
 }
