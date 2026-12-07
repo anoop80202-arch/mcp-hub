@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk-v1/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk-v1/client/streamableHttp.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const settings = path.join(root, 'data', 'mcp_settings.dev.json');
@@ -81,6 +83,29 @@ try {
     assert.equal(result.isError!==true,true);
     assert.ok(result.content.some(c=>c.type==='text'&&c.text==='elix-smoke'),'fixture echo tool roundtrip');
     console.log('MCP fixture verified: initialization, live tools/list, and harmless tools/call through hub.');
+    // Exercise the exact app-only credential used by Connect AI. No provider
+    // account or real user data is involved.
+    const key=await callApi('/auth/keys','POST',{name:'Fixture AI scoped key',kind:'system',accessType:'servers',allowedServers:[fixtureName],enabled:true,expiresInDays:1});
+    assert.ok(key?.id&&key?.token,'Scoped key created');
+    const headers={Authorization:'Bearer '+key.token};
+    const client=new Client({name:'elix-ai-smoke',version:'1.0.0'});
+    const transport=new StreamableHTTPClientTransport(new URL('http://127.0.0.1:3000/mcp/'+fixtureName),{requestInit:{headers}});
+    try{
+      await client.connect(transport,{timeout:15000});
+      const tools=await client.listTools({}, {timeout:15000});
+      const echo=tools.tools.find(t=>t.name.endsWith('echo'));
+      assert.ok(echo,'AI-facing MCP endpoint discovered the fixture tool');
+      const called=await client.callTool({name:echo.name,arguments:{text:'scoped-ai-smoke'}},undefined,{timeout:15000});
+      assert.ok(called.isError!==true&&called.content.some(c=>c.type==='text'&&c.text==='scoped-ai-smoke'),'AI-facing MCP call roundtrip');
+      const denied=await fetch('http://127.0.0.1:3000/mcp',{method:'POST',headers:{...headers,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'scope-check',version:'1'}}}),signal:AbortSignal.timeout(10000)});
+      assert.ok(denied.status===401||denied.status===403,'Single-server key must not access global route');
+      await denied.body?.cancel();
+      console.log('AI-facing MCP client roundtrip passed; app-only key denied global route.');
+    }finally{
+      try{await transport.terminateSession();}catch{}
+      await client.close().catch(()=>{});
+      await callApi('/auth/keys/'+encodeURIComponent(key.id),'DELETE');
+    }
   }finally{await callApi('/servers/'+fixtureName,'DELETE');}
   console.log('Desktop smoke passed: frontend proxy, local auth policy, server-management endpoint, paged catalogue and actual MCP tool roundtrip.');
 } finally {

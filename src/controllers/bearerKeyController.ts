@@ -219,6 +219,7 @@ export const createBearerKey = async (req: Request, res: Response): Promise<void
     });
 
     const { tokenHash: _hash, ...created } = key;
+    res.setHeader('Cache-Control', 'no-store');
     res.status(201).json({
       success: true,
       data: created,

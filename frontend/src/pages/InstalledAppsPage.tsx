@@ -1,6 +1,8 @@
 import {Link} from 'react-router-dom';
 import {useState} from 'react';
-import {useRuntimeSettings} from '@/hooks/useSettingsData';
+import {getBasePath} from '@/utils/runtime';
+import {apiPost,type ApiResponse} from '@/utils/fetchInterceptor';
+import type {BearerKey,Server} from '@/types';
 import CopyClientConfigDialog from '@/components/ui/CopyClientConfigDialog';
 import type {ClientSnippetTarget} from '@/utils/mcpClientSnippets';
 import {RefreshCw,ChevronRight,Monitor} from 'lucide-react';
@@ -14,10 +16,27 @@ import './McpStore.css';
 export default function InstalledAppsPage(){
  const {apps,inventory,loading,error,refresh}=useInstalledApps();
  const {allServers}=useServerContext();
- const {localDesktopMode}=useAuth();
- const {installConfig}=useRuntimeSettings();
+ const {localDesktopMode,auth}=useAuth();
  const [target,setTarget]=useState<ClientSnippetTarget|null>(null);
- const hubBase=(installConfig?.baseUrl||'http://127.0.0.1:3000').replace(/\/+$/,'');
+ const [approval,setApproval]=useState<Server>();
+ const [granting,setGranting]=useState(false);
+ const [grantError,setGrantError]=useState('');
+ // Desktop launchers bind this fixed loopback port. Never send a generated
+ // key to a custom external base URL or expose upstream app credentials.
+ const hubBase='http://127.0.0.1:3000'+getBasePath().replace(/\/$/,'');
+ const grant=async()=>{
+   if(!approval||granting||!localDesktopMode||!auth.user?.isAdmin)return;
+   const server=allServers.find(s=>s.name===approval.name);
+   if(!server||!aiConnectionReady(server)){setGrantError('The server is no longer ready. Reconnect it first.');return;}
+   setGranting(true);setGrantError('');
+   try{
+     const r=await apiPost<ApiResponse<BearerKey>>('/auth/keys',{name:'AI · '+server.name,kind:'system',accessType:'servers',allowedServers:[server.name],enabled:true,expiresInDays:30});
+     if(!r.success||!r.data?.token){setGrantError(r.message||'Could not create access key.');return;}
+     setTarget({name:server.name,type:'streamable-http',url:hubBase+'/mcp/'+encodeURIComponent(server.name),headers:{Authorization:'Bearer '+r.data.token}});
+     setApproval(undefined);
+   }catch{setGrantError('Could not create access key.');}
+   finally{setGranting(false);}
+ };
  const detected=apps.filter(a=>a.presence==='detected');
  return <section className="mcp-store-view">
   <div className="mcp-section-header"><div><h2>Installed apps</h2><p>{detected.length} supported apps detected on this computer</p></div>{localDesktopMode&&<button className="mcp-search-online" onClick={refresh} disabled={loading}><RefreshCw size={14}/>{loading?'Checking…':'Scan apps'}</button>}</div>
@@ -34,11 +53,12 @@ export default function InstalledAppsPage(){
      <p className="mcp-app-description">{app.note}</p>
      <p className="mcp-store-note">{integrationStatus(server)}</p>
      {server&&<McpVerification baseline={configuredCheck(server)} server={server}/>}
-     <div className="mcp-app-actions"><Link className="mcp-get-button" to={server?'/servers':app.setupRoute}>{integrationAction(app,server)} <ChevronRight size={13}/></Link>{server&&aiConnectionReady(server)&&<button className="mcp-get-button" onClick={()=>setTarget({name:server.name,type:'streamable-http',url:hubBase+'/mcp/'+encodeURIComponent(server.name)})}>Connect AI</button>}</div>
+     <div className="mcp-app-actions"><Link className="mcp-get-button" to={server?'/servers':app.setupRoute}>{integrationAction(app,server)} <ChevronRight size={13}/></Link>{server&&aiConnectionReady(server)&&auth.user?.isAdmin&&<button className="mcp-get-button" onClick={()=>{setGrantError('');setApproval(server);}}>Connect AI</button>}</div>
     </article>;
    })}</div>
   </>}
   <p className="mcp-store-note">Detected apps are suggestions only. Review each MCP setup, grant necessary permissions, and connect your AI client to the hub. <Link to="/market" className="underline">Browse all integrations</Link>.</p>
+  {approval&&<div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 mcp-modal"><section role="dialog" aria-modal="true" aria-label="Authorize AI client" className="hub-card p-5 max-w-lg w-full space-y-4"><h2 className="font-semibold">Connect AI to {approval.name}</h2><p className="mcp-store-note">Create an access key for this MCP server only, valid for 30 days. The AI client can use the server's enabled tools, subject to the hub's existing permissions and provider authorization. Keep the key private. You can revoke it in Settings → Bearer keys. Copy the configuration before closing; the full key is shown only once.</p>{grantError&&<p role="alert">{grantError}</p>}<div className="flex gap-2"><button disabled={granting} className="mcp-get-button" onClick={()=>void grant()}>{granting?'Creating…':'Authorize and copy setup'}</button><button disabled={granting} className="hub-btn" onClick={()=>setApproval(undefined)}>Cancel</button></div></section></div>}
   <CopyClientConfigDialog isOpen={!!target} target={target} onClose={()=>setTarget(null)}/>
  </section>;
 }
