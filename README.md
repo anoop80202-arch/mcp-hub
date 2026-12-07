@@ -1,4 +1,8 @@
-# MCPHub
+# ELIX MCP Hub
+
+ELIX MCP Hub is an independent MCP management application in the ELIX ecosystem. It runs its own local MCP gateway and dashboard without requiring the ELIX shell or agent runtime. See [ELIX startup instructions](ELIX-START-HERE.md).
+
+Based on the Apache-2.0 licensed [MCPHub](https://github.com/samanhappy/mcphub) project. The upstream documentation and links below describe the underlying MCPHub engine, not ELIX releases.
 
 > An open-source, self-hosted MCP gateway and control plane for connecting, controlling, and operating MCP servers.
 

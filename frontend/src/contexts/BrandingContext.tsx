@@ -7,11 +7,13 @@ interface BrandingContextValue {
   setDashboardName: (name: string) => void;
 }
 
+export const PRODUCT_NAME = 'ELIX MCP Hub';
+
 const BrandingContext = createContext<BrandingContextValue | null>(null);
 
 export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [dashboardName, setDashboardName] = useState('');
-  const dashboardTitle = dashboardName || 'ELIX Connect';
+  const dashboardTitle = dashboardName || PRODUCT_NAME;
 
   useEffect(() => {
     let active = true;
@@ -24,8 +26,8 @@ export const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   useEffect(() => {
-    document.title = dashboardName || 'ELIX Connect';
-  }, [dashboardName]);
+    document.title = dashboardTitle;
+  }, [dashboardTitle]);
 
   return (
     <BrandingContext.Provider value={{ dashboardName, dashboardTitle, setDashboardName }}>

@@ -7,8 +7,8 @@ set "MCPHUB_HOST=127.0.0.1"
 set "PORT=3000"
 set "NODE_ENV=development"
 set "MCPHUB_SETTING_PATH=%CD%\data\mcp_settings.dev.json"
-start "ELIX Connect - Backend" cmd /k "node scripts/dev-backend.js"
-start "ELIX Connect - Frontend" cmd /k "cd frontend && node ..\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 5173 --strictPort"
+start "ELIX MCP Hub - Backend" cmd /k "node scripts/dev-backend.js"
+start "ELIX MCP Hub - Frontend" cmd /k "cd frontend && node ..\node_modules\vite\bin\vite.js --host 127.0.0.1 --port 5173 --strictPort"
 echo Open http://127.0.0.1:5173/ when both terminals report ready.
 echo Stop both terminals with Ctrl+C when finished.
 pause

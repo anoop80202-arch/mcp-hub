@@ -322,9 +322,9 @@ export class AppServer {
           `Server is running on port ${this.port} (bound to ${formatBoundAddress(this.server?.address())})`,
         );
         if (this.frontendPath && !this.disableWeb) {
-          logger.log(`Open ${displayUrl} in your browser to access MCPHub UI`);
+          logger.log(`Open ${displayUrl} in your browser to access ELIX MCP Hub`);
         } else {
-          logger.log(`MCPHub API is running on ${displayUrl}, but the UI is not available`);
+          logger.log(`ELIX MCP Hub API is running on ${displayUrl}, but the UI is not available`);
         }
       },
       (error) => {
@@ -471,7 +471,7 @@ export class AppServer {
     this.app.get(rootPath, (_req, res) => {
       res
         .status(404)
-        .send('Frontend not found. MCPHub API is running, but the UI is not available.');
+        .send('Frontend not found. ELIX MCP Hub API is running, but the UI is not available.');
     });
   }
 }

@@ -79,7 +79,7 @@ const MainLayout: React.FC = () => {
               <Outlet />
             </Suspense>
           </Content>
-          <footer className="elix-statusbar"><span>ELIX Connect</span><span>{import.meta.env.PACKAGE_VERSION}</span></footer>
+          <footer className="elix-statusbar"><span>ELIX MCP Hub</span><span>{import.meta.env.PACKAGE_VERSION}</span></footer>
         </div>
       </div>
     </EmbeddingSyncProvider>

@@ -1,4 +1,27 @@
-# ELIX Connect — development source snapshot
+# ELIX MCP Hub
+
+A standalone local MCP management application in the ELIX ecosystem, based on the Apache-2.0 licensed MCPHub project. No ELIX shell or agent process is needed. Future ELIX integration can use the existing MCP endpoints; no integration is implemented by this change.
+
+## Windows standalone mode
+
+1. From the repository root, run `Install ELIX Connect.cmd` if dependencies are not already installed.
+2. Stop the development launcher (both frontend and backend terminals). Do not run two hub instances against the same settings.
+3. Run `npx --yes pnpm@10.34.9 run build` after pulling source changes, before standalone startup.
+4. Open `Start ELIX MCP Hub.cmd`. It launches only the compiled backend; that backend serves the compiled dashboard too. Keep the terminal open and visit http://127.0.0.1:3000/ after startup. Ctrl+C stops the service.
+
+The standalone launcher binds to loopback and shares the existing local settings at `data/mcp_settings.dev.json`. It initializes that file only when absent, using the empty-server default configuration. No saved servers, accounts or credentials are reset. Fresh development credentials are admin / admin123; change them before connecting real services. Do not expose this development-oriented local launcher publicly. Set a strong persistent JWT_SECRET in your local environment if persistent login sessions are needed. The launcher requires Node and the installed dependencies; this is not a packaged native executable.
+
+## Development mode
+
+Use the existing `Start ELIX Connect.cmd` to run the backend at port 3000 and the hot-reloading Vite frontend at http://127.0.0.1:5173/. The legacy filename is retained for compatibility. Pull changes with `git pull --ff-only` on `elix-dev`. Do not use both launch modes simultaneously.
+
+## Compatibility
+
+The original MCPHub package identifier, CLI commands, environment variables, settings schema, routes and Apache-2.0 license are retained. Custom dashboard titles remain supported. Upstream documentation and catalog references retain their upstream identity. No agent integration or native installer is provided yet.
+
+## Previous source snapshot notes
+
+# ELIX MCP Hub — development source snapshot
 
 Based on MCPHub commit `49c58e81c8806788319f9c7a2b745bcbd587b798` (the uploaded Git archive). Original upstream source, documentation and Apache-2.0 LICENSE retained. ELIX modifications are marked in this file and the source. No Git commit or push was made. This source snapshot has no `.git` history, dependencies or runtime account data.
 
@@ -24,4 +47,4 @@ This is full source, not a compiled installer. Static syntax and archive checks 
 
 ## ELIX development branch snapshot (2026-12-07)
 
-This import includes the cumulative light-theme, dashboard, initial motion and clean-start changes. The shipped MCP configuration is empty; existing development settings under `data/` are not overwritten. The earlier dark-theme description above is historical. The new repository is `anoop80202-arch/mcp-hub`, with development branch `elix-dev`. A GitHub Actions workflow named ELIX Connect build installs locked dependencies, typechecks the frontend and builds both applications on pushes to this branch. No live backend or build success is claimed until those checks run. Local data and workstation-specific agent settings are excluded. Two credential-shaped catalog examples were replaced with placeholders.
+This import includes the cumulative light-theme, dashboard, initial motion and clean-start changes. The shipped MCP configuration is empty; existing development settings under `data/` are not overwritten. The earlier dark-theme description above is historical. The new repository is `anoop80202-arch/mcp-hub`, with development branch `elix-dev`. A GitHub Actions workflow named ELIX MCP Hub build installs locked dependencies, typechecks the frontend and builds both applications on pushes to this branch. No live backend or build success is claimed until those checks run. Local data and workstation-specific agent settings are excluded. Two credential-shaped catalog examples were replaced with placeholders.
