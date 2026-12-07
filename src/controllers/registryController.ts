@@ -32,6 +32,7 @@ export const getAllRegistryServers = async (req: Request, res: Response): Promis
       headers: {
         Accept: 'application/json, application/problem+json',
       },
+      signal: AbortSignal.timeout(15000),
     });
 
     if (!response.ok) {
@@ -78,6 +79,7 @@ export const getRegistryServerVersions = async (req: Request, res: Response): Pr
       headers: {
         Accept: 'application/json, application/problem+json',
       },
+      signal: AbortSignal.timeout(15000),
     });
 
     if (!response.ok) {
@@ -135,6 +137,7 @@ export const getRegistryServerVersion = async (req: Request, res: Response): Pro
         headers: {
           Accept: 'application/json, application/problem+json',
         },
+        signal: AbortSignal.timeout(15000),
       },
     );
 

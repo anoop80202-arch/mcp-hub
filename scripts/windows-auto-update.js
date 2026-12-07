@@ -13,7 +13,9 @@ const logFile = path.join(data, 'elix-auto-update.log');
 const remoteRef = 'refs/elix-auto-update/remote';
 const trustedRemotes = new Set([
   'https://github.com/anoop80202-arch/mcp-hub.git',
+  'https://github.com/anoop80202-arch/mcp-hub',
   'https://anoop80202-arch@github.com/anoop80202-arch/mcp-hub.git',
+  'https://anoop80202-arch@github.com/anoop80202-arch/mcp-hub',
 ]);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

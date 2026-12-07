@@ -3,7 +3,7 @@
 export const WHATSAPP_REVISION = '7d6a06dcdce1f01dfb24f60e1030d5efba9f3b88';
 export const WHATSAPP_REPOSITORY = 'https://github.com/lharries/whatsapp-mcp.git';
 
-export function patchWhatsAppBridge(source: string): string {
+export function patchWhatsAppBridgeV1(source: string): string {
   const replacements: [string,string][] = [
     ['"github.com/mdp/qrterminal"', '"rsc.io/qr"\n\t"encoding/base64"'],
     ['serverAddr := fmt.Sprintf(":%d", port)', 'serverAddr := fmt.Sprintf("127.0.0.1:%d", port)'],
@@ -14,6 +14,35 @@ export function patchWhatsAppBridge(source: string): string {
   let output = source.replace(/\r\n/g,'\n');
   for (const [before,after] of replacements) {
     if (output.split(before).length !== 2) throw new Error('WhatsApp bridge source does not match reviewed revision');
+    output=output.replace(before,after);
+  }
+  return output;
+}
+
+export function patchWhatsAppBridge(source: string): string {
+  const legacy=patchWhatsAppBridgeV1(source);
+  const replacements: [string,string][]=[
+    ['"net/http"', '"net/http"\n\t"net"'],
+    ['func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port int) {','func startRESTServer(client *whatsmeow.Client, messageStore *MessageStore, port int) bool {'],
+    ['// Run server in a goroutine so it doesn\'t block\n\tgo func() {\n\t\tif err := http.ListenAndServe(serverAddr, nil); err != nil {\n\t\t\tfmt.Printf("REST API server error: %v\\n", err)\n\t\t}\n\t}()', `listener, err := net.Listen("tcp", serverAddr)
+	if err != nil { fmt.Println("ELIX_PORT_ERROR"); return false }
+	// Reject browser-originating requests and DNS rebinding. Local processes
+	// remain within the trusted desktop boundary.
+	guard := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.Host != serverAddr && r.Host != fmt.Sprintf("localhost:%d", port)) || r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "" {
+			http.Error(w, "Local bridge requests only", http.StatusForbidden); return
+		}
+		http.DefaultServeMux.ServeHTTP(w, r)
+	})
+	go func() {
+		if err := http.Serve(listener, guard); err != nil { fmt.Println("ELIX_PORT_ERROR") }
+	}()
+	return true`],
+    ['startRESTServer(client, messageStore, 8080)', 'if !startRESTServer(client, messageStore, 8080) { client.Disconnect(); return }'],
+  ];
+  let output=legacy;
+  for(const [before,after] of replacements){
+    if(output.split(before).length!==2)throw new Error('WhatsApp listener source does not match reviewed revision');
     output=output.replace(before,after);
   }
   return output;

@@ -10,6 +10,7 @@ import {
   ServerConfig,
 } from '@/types';
 import ServerForm from './ServerForm';
+import {getRegistryCommand,registryPackageArgs,supportedRemote,validateRegistryInstall} from '../utils/registryInstall.js';
 import { slugifyServerName } from '../utils/serverName.js';
 
 interface RegistryServerDetailProps {
@@ -105,7 +106,8 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
     type: 'package' | 'remote',
     option: RegistryPackage | RegistryRemote,
   ) => {
-    if (type === 'package' && installPermissionError) return;
+    if (type === 'package' && (installPermissionError || !getRegistryCommand(option as RegistryPackage))) return;
+    if (type === 'remote' && !supportedRemote(option as RegistryRemote)) return;
     setSelectedInstallType(type);
     setSelectedOption(option);
     setInstallError(null);
@@ -127,6 +129,8 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
 
       // Extract the ServerConfig from the payload
       const config: ServerConfig = payload.config;
+      const validation=validateRegistryInstall(selectedOption,config);
+      if(validation){setInstallError(validation);return;}
 
       // Call onInstall with server data and config
       const installed = await onInstall(server, config, payload.name);
@@ -150,11 +154,11 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
       const env: Record<string, string> = {};
       if (pkg.environmentVariables) {
         pkg.environmentVariables.forEach((envVar) => {
-          env[envVar.name] = envVar.default || '';
+          env[envVar.name] = envVar.value ?? envVar.default ?? '';
         });
       }
 
-      const command = getCommand(pkg.registryType);
+      const command = getRegistryCommand(pkg);
       return {
         // Registry names are reverse-DNS (`io.github.user/weather`); the `/`
         // is not part of the MCP tool-name charset, so slugify it. The field
@@ -164,7 +168,7 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
         config: {
           type: 'stdio' as const,
           command: command,
-          args: getArgs(command, pkg),
+          args: registryPackageArgs(pkg),
           env: Object.keys(env).length > 0 ? env : undefined,
         },
       };
@@ -175,7 +179,7 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
       const headers: Record<string, string> = {};
       if (remote.headers) {
         remote.headers.forEach((header) => {
-          headers[header.name] = header.default || header.value || '';
+          headers[header.name] = header.value ?? header.default ?? '';
         });
       }
 
@@ -211,7 +215,7 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
           </div>
           <button
             onClick={() => handleInstallClick('package', pkg)}
-            disabled={isInstalled || installing || Boolean(installPermissionError)}
+            disabled={isInstalled || installing || Boolean(installPermissionError) || !getRegistryCommand(pkg)}
             className={`px-4 py-2 rounded text-sm font-medium transition-colors ${
               isInstalled
                 ? 'hub-btn cursor-default'
@@ -234,6 +238,7 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
           </p>
         )}
 
+        {!getRegistryCommand(pkg) && <p role="status" className="text-sm mb-2">This package runtime or transport requires the publisher's manual setup instructions.</p>}
         {/* Package details */}
         {pkg.registryType && (
           <div className="text-sm text-gray-600 mb-2">
@@ -365,7 +370,7 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
           </div>
           <button
             onClick={() => handleInstallClick('remote', remote)}
-            disabled={isInstalled || installing}
+            disabled={isInstalled || installing || !supportedRemote(remote)}
             className={`px-4 py-2 rounded text-sm font-medium transition-colors ${
               isInstalled
                 ? 'hub-btn cursor-default'
@@ -382,6 +387,7 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
           </button>
         </div>
 
+        {!supportedRemote(remote) && <p role="status" className="text-sm mb-2">Unsupported transport or invalid endpoint; consult the publisher.</p>}
         {/* Headers */}
         {remote.headers && remote.headers.length > 0 && (
           <div className="mt-3 border-t border-gray-200 dark:border-gray-700 pt-3">
@@ -657,63 +663,3 @@ const RegistryServerDetail: React.FC<RegistryServerDetailProps> = ({
 };
 
 export default RegistryServerDetail;
-// Helper function to determine command based on registry type
-function getCommand(registryType: string): string {
-  // Map registry types to appropriate commands
-  switch (registryType.toLowerCase()) {
-    case 'pypi':
-    case 'python':
-      return 'uvx';
-    case 'npm':
-    case 'node':
-      return 'npx';
-    case 'oci':
-    case 'docker':
-      return 'docker';
-    default:
-      return '';
-  }
-}
-
-// Helper function to get appropriate args based on command type and package identifier
-function getArgs(command: string, pkg: RegistryPackage): string[] {
-  const identifier = [pkg.identifier + (pkg.version ? `@${pkg.version}` : '')];
-
-  // Build package arguments if available
-  const packageArgs: string[] = [];
-  if (pkg.packageArguments && pkg.packageArguments.length > 0) {
-    pkg.packageArguments.forEach((arg) => {
-      // Add required arguments or arguments with default values
-      if (arg.isRequired || arg.default || arg.value) {
-        const argName = `--${arg.name}`;
-        // Priority: value > default > placeholder
-        const argValue = arg.value || arg.default || `\${${arg.name.toUpperCase()}}`;
-        packageArgs.push(argName, argValue);
-      }
-    });
-  }
-
-  // Map commands to appropriate argument patterns
-  switch (command.toLowerCase()) {
-    case 'uvx':
-      // For Python packages: uvx package-name --arg1 value1 --arg2 value2
-      return [...identifier, ...packageArgs];
-    case 'npx':
-      // For Node.js packages: npx package-name --arg1 value1 --arg2 value2
-      return [...identifier, ...packageArgs];
-    case 'docker': {
-      // add envs from environment variables if available
-      const envs: string[] = [];
-      if (pkg.environmentVariables) {
-        pkg.environmentVariables.forEach((env) => {
-          envs.push('-e', `${env.name}`);
-        });
-      }
-      // For Docker images: docker run -i package-name --arg1 value1 --arg2 value2
-      return ['run', '-i', '--rm', ...envs, ...identifier, ...packageArgs];
-    }
-    default:
-      // If no specific pattern is defined, return identifier with package args
-      return [...identifier, ...packageArgs];
-  }
-}

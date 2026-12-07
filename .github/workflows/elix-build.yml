@@ -19,7 +19,7 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - name: Local desktop request policy tests
-        run: pnpm exec jest --runInBand tests/utils/localDesktop.test.ts tests/frontend/authBootstrap.test.ts tests/scripts/dev-desktop.test.ts tests/frontend/elixVendorCatalog.test.ts tests/utils/whatsappBridgePatch.test.ts
+        run: pnpm exec jest --runInBand tests/utils/localDesktop.test.ts tests/frontend/authBootstrap.test.ts tests/scripts/dev-desktop.test.ts tests/frontend/elixVendorCatalog.test.ts tests/utils/whatsappBridgePatch.test.ts tests/frontend/registryInstall.test.ts
       - name: Automatic update classification tests
         run: node --test scripts/windows-auto-update.test.js
       - name: Frontend typecheck
@@ -41,3 +41,18 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Start desktop and verify real dashboard API
         run: node scripts/smoke-desktop.js
+
+  whatsapp-bridge-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.1'
+          cache: false
+      - name: Compile reviewed real upstream bridge with ELIX patch
+        run: node --experimental-strip-types scripts/verify-whatsapp-bridge.mjs

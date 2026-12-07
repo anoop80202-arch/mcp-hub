@@ -5,7 +5,7 @@ import net from 'node:net';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { getSettingsPath } from '../config/index.js';
-import { WHATSAPP_REVISION, WHATSAPP_REPOSITORY, patchWhatsAppBridge } from './whatsappBridgePatch.js';
+import { WHATSAPP_REVISION, WHATSAPP_REPOSITORY, patchWhatsAppBridge, patchWhatsAppBridgeV1 } from './whatsappBridgePatch.js';
 
 type Phase = 'idle'|'checking'|'missing'|'downloading'|'building'|'preparing-python'|'pairing'|'paired'|'stopping'|'error';
 interface SetupState { phase:Phase; message:string; missing?:string[]; qr?:string; qrExpiresAt?:number }
@@ -15,7 +15,6 @@ let job:Promise<void>|undefined;
 let abort:AbortController|undefined;
 let pairingTimer:ReturnType<typeof setTimeout>|undefined;
 let ownedCheckout:string|undefined;
-let ownedEnv:NodeJS.ProcessEnv|undefined;
 let uvCommand='uv';
 const working = () => path.join(path.dirname(getSettingsPath()),'integrations');
 const checkout = () => path.join(working(),'whatsapp');
@@ -59,7 +58,7 @@ export function getWhatsAppSetupState(){
 }
 export function getWhatsAppConfig(){
   if(state.phase!=='paired'||!bridge||!ownedCheckout) return undefined;
-  return {type:'stdio' as const,command:uvCommand,args:['--directory',path.join(ownedCheckout,'whatsapp-mcp-server'),'run','--locked','main.py'],description:'WhatsApp community integration — local paired bridge',repositoryUrl:WHATSAPP_REPOSITORY};
+  return {type:'stdio' as const,command:uvCommand,args:['--directory',path.join(ownedCheckout,'whatsapp-mcp-server'),'run','--no-sync','main.py'],description:'WhatsApp community integration — local paired bridge',repositoryUrl:WHATSAPP_REPOSITORY};
 }
 async function prepare(signal:AbortSignal){
   const env=safeEnv();
@@ -89,7 +88,7 @@ async function prepare(signal:AbortSignal){
   const patched=patchWhatsAppBridge(upstream);
   const main=path.join(bridgeDir,'main.go');
   const existing=(await fs.readFile(main,'utf8')).replace(/\r\n/g,'\n').trim();
-  if(existing!==upstream.trim() && existing!==patched.trim()) throw new Error('WhatsApp bridge has local source edits. Refusing to overwrite them.');
+  if(existing!==upstream.trim() && existing!==patched.trim() && existing!==patchWhatsAppBridgeV1(upstream).trim()) throw new Error('WhatsApp bridge has local source edits. Refusing to overwrite them.');
   // Refuse modifications to tracked dependencies or Python server files.
   const dirty=await run('git',['diff','--name-only','HEAD'],dir,env,signal);
   if(dirty.split(/\r?\n/).filter(Boolean).some(p=>p!=='whatsapp-bridge/main.go')) throw new Error('WhatsApp integration has other local source edits; setup paused.');
@@ -107,7 +106,7 @@ async function prepare(signal:AbortSignal){
   const locator=process.platform==='win32'?'where.exe':'which';
   const found=await run(locator,['uv'],root,env,signal);
   uvCommand=found.split(/\r?\n/)[0]||'uv';
-  ownedCheckout=dir;ownedEnv=env;
+  ownedCheckout=dir;
   publish('pairing','Starting the bridge. Scan the QR code when it appears, or wait for your saved linked device to reconnect.');
   const current=spawn(binary,[],{cwd:bridgeDir,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
   bridge=current;
@@ -133,6 +132,8 @@ async function prepare(signal:AbortSignal){
         }
         if(bridge===current){publish('error','Paired, but bridge API did not open port 8080. Retry after checking for conflicts.');current.kill();}
       })();
+    }else if(line==='ELIX_PORT_ERROR'){
+      clearPairingTimer();publish('error','The WhatsApp bridge could not bind its local port. Stop the conflicting service and retry.');current.kill();
     }else if(line==='ELIX_UNLINKED'){
       clearPairingTimer();publish('error','Your linked device was logged out. Retry to pair again.');current.kill();
     }
