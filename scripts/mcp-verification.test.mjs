@@ -36,3 +36,10 @@ test('SSE JSON-RPC responses and empty lists are handled',async()=>{
  });
  assert.equal(out.status,'setup_required');assert.equal(out.toolCount,0);
 });
+
+test('bundled cloud evidence has timestamps and does not masquerade as a configured check',async()=>{
+ const {cachedOfficialCheck}=await import('../src/services/mcpVerification.ts');
+ const check=cachedOfficialCheck('cloudflare-docs');
+ if(check){assert.equal(check.scope,'cloud');assert.equal(check.status,'verified');assert.equal(check.toolCount,2);assert.ok(check.checkedAt);}
+ assert.equal(cachedOfficialCheck('unknown'),undefined);
+});

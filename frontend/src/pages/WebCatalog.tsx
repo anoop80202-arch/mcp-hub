@@ -13,7 +13,7 @@ import type {ServerConfig} from '@/types';
 import './McpStore.css';
 
 type Row={id:string;title:string;identity:string;description:string;categories:string[];publisher:'official'|'third-party'|'unverified';source:string;sources:string[];repo?:string;website?:string;detail?:string;vendorId?:string;endpoint?:string;icon?:string;deprecated?:boolean;verification?:CheckResult};
-type Page={items:Row[];total:number;page:number;pageSize:number;categories:string[];officialCount:number;communityCount:number};
+type Page={items:Row[];total:number;page:number;pageSize:number;categories:string[];officialCount:number;communityCount:number;verificationCounts?:Record<string,number>};
 type Online={items:Row[];unavailable:string[]};
 const safeExternal=(u?:string)=>{try{const parsed=new URL(u||'');return parsed.protocol==='https:'&&!parsed.username&&!parsed.password?parsed.href:undefined;}catch{return undefined;}};
 const labels:Record<string,string>={github:'GitHub',mcpm:'MCPM',remote:'Remote MCP',official:'Publisher',registry:'MCP Registry'};
@@ -99,7 +99,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
    <div className="mcp-search-toolbar">
      <div className="mcp-search-field"><Search size={18}/><input aria-label="Search MCP apps" placeholder="Search apps, tools, or services" value={query} onChange={e=>changeQuery(e.target.value)}/>{query&&<button aria-label="Clear search" onClick={clearSearch}><X size={16}/></button>}</div>
      <select aria-label="Category" className="mcp-category-select" value={category} onChange={e=>{setCategory(e.target.value);setPage(1);setOnline(undefined);setOnlineRequest('');}}><option value="">All categories</option>{(local?.data.categories||[]).map(c=><option key={c}>{c}</option>)}</select>
-     <select aria-label="Connection status" className="mcp-category-select" value={verification} onChange={e=>{setVerification(e.target.value as CheckStatus|'all');setPage(1);setOnline(undefined);setOnlineRequest('');}}><option value="all">All connection states</option>{Object.entries(checkLabels).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select>
+     <select aria-label="Connection status" className="mcp-category-select" value={verification} onChange={e=>{setVerification(e.target.value as CheckStatus|'all');setPage(1);setOnline(undefined);setOnlineRequest('');}}><option value="all">All connection states</option>{Object.entries(checkLabels).map(([k,label])=><option key={k} value={k}>{label}{data?.verificationCounts?' ('+(data.verificationCounts[k]||0).toLocaleString()+')':''}</option>)}</select>
    </div>
    {notice&&<p className="mcp-store-note" role="status">{notice} <Link to="/servers" className="underline">Open servers</Link></p>}
    <div className="mcp-section-header"><div><h2>{search?'Search results':mode==='community'?'Community integrations':'Explore integrations'}</h2><p>{data?search||category?data.total.toLocaleString()+' matches':mode==='community'?data.communityCount.toLocaleString()+' community and unverified listings':data.officialCount+' company entries · '+data.communityCount.toLocaleString()+' community listings':'Local catalog · loading page'}</p></div>{search.length>=2&&<button className="mcp-search-online" onClick={()=>setOnlineRequest(onlineKey)} disabled={onlineLoading||online?.key===onlineKey}><Globe size={15}/> {onlineLoading?'Searching…':'Search online'}</button>}</div>

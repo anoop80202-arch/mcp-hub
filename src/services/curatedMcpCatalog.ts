@@ -28,6 +28,8 @@ export function pageCuratedCatalog(data:Snapshot,options:CatalogueQuery){
  const publisher=options.publisher||'all';
  const scope=data.entries.filter(row=>publisher==='all'||(publisher==='community'?row.publisher!=='official':row.publisher===publisher));
  const categories=[...new Set(scope.flatMap(row=>row.categories))].sort();
+ const verificationCounts:Record<string,number>={};
+ if(options.checkStatus)for(const row of scope){const state=options.checkStatus(row);verificationCounts[state]=(verificationCounts[state]||0)+1;}
  let matched=scope.filter(row=>{
    if(options.category&&!row.categories.includes(options.category))return false;
    if(options.verification&&options.verification!=='all'&&options.checkStatus?.(row)!==options.verification)return false;
@@ -50,7 +52,7 @@ export function pageCuratedCatalog(data:Snapshot,options:CatalogueQuery){
  });
  const requested=Number.isSafeInteger(options.page)?options.page!:1;
  const page=Math.max(1,Math.min(requested,Math.max(1,Math.ceil(matched.length/PAGE_SIZE))));
- return {items:matched.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE),total:matched.length,page,pageSize:PAGE_SIZE,categories,officialCount:data.officialCount,communityCount:data.communityCount};
+ return {items:matched.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE),total:matched.length,page,pageSize:PAGE_SIZE,categories,verificationCounts,officialCount:data.officialCount,communityCount:data.communityCount};
 }
 export function getCuratedMcpPage(options:CatalogueQuery){return pageCuratedCatalog(loadSnapshot(),options);}
 

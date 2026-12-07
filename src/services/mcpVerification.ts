@@ -1,5 +1,5 @@
 export type CheckStatus='verified'|'auth_required'|'setup_required'|'unavailable'|'untested';
-export interface CheckResult {status:CheckStatus;message:string;checkedAt?:string;toolCount?:number;protocol?:string}
+export interface CheckResult {status:CheckStatus;message:string;checkedAt?:string;toolCount?:number;protocol?:string;scope?:'cloud'|'anonymous-local'|'configured'}
 export const officialProbeEndpoints:Readonly<Record<string,string>>=Object.freeze({
  github:'https://api.githubcopilot.com/mcp/',
  notion:'https://mcp.notion.com/mcp',
@@ -89,15 +89,85 @@ export async function probeOfficialServer(id:string,request:typeof fetch=fetch):
   }
  }
 }
+// Actual anonymous checks from GitHub Actions run 47793945801, job 146542877958.
+// Time-scoped evidence, not a security endorsement or a local account test.
+const cloudEvidence:Record<string,CheckResult>={
+  "github": {
+    "status": "auth_required",
+    "message": "Endpoint requests authentication (HTTP 401). Complete provider authorization.",
+    "checkedAt": "2026-12-07T09:50:01.623Z",
+    "scope": "cloud"
+  },
+  "notion": {
+    "status": "auth_required",
+    "message": "Endpoint requests authentication (HTTP 401). Complete provider authorization.",
+    "checkedAt": "2026-12-07T09:50:01.547Z",
+    "scope": "cloud"
+  },
+  "figma": {
+    "status": "auth_required",
+    "message": "Endpoint requests authentication (HTTP 401). Complete provider authorization.",
+    "checkedAt": "2026-12-07T09:50:01.621Z",
+    "scope": "cloud"
+  },
+  "linear": {
+    "status": "auth_required",
+    "message": "Endpoint requests authentication (HTTP 401). Complete provider authorization.",
+    "checkedAt": "2026-12-07T09:50:01.705Z",
+    "scope": "cloud"
+  },
+  "stripe": {
+    "status": "auth_required",
+    "message": "Endpoint requests authentication (HTTP 401). Complete provider authorization.",
+    "checkedAt": "2026-12-07T09:50:01.751Z",
+    "scope": "cloud"
+  },
+  "sentry": {
+    "status": "auth_required",
+    "message": "Endpoint requests authentication (HTTP 401). Complete provider authorization.",
+    "checkedAt": "2026-12-07T09:50:01.778Z",
+    "scope": "cloud"
+  },
+  "supabase": {
+    "status": "auth_required",
+    "message": "Endpoint requests authentication (HTTP 401). Complete provider authorization.",
+    "checkedAt": "2026-12-07T09:50:01.827Z",
+    "scope": "cloud"
+  },
+  "atlassian": {
+    "status": "auth_required",
+    "message": "Endpoint requests authentication (HTTP 401). Complete provider authorization.",
+    "checkedAt": "2026-12-07T09:50:01.937Z",
+    "scope": "cloud"
+  },
+  "cloudflare-docs": {
+    "status": "verified",
+    "message": "Anonymous MCP initialization and tool discovery succeeded; tool execution not tested.",
+    "checkedAt": "2026-12-07T09:50:01.892Z",
+    "protocol": "2025-06-18",
+    "toolCount": 2,
+    "scope": "cloud"
+  },
+  "paypal-sandbox": {
+    "status": "unavailable",
+    "message": "Anonymous MCP check failed (HTTP 404). Provider policy, authorization or network may be responsible.",
+    "checkedAt": "2026-12-07T09:50:02.022Z",
+    "scope": "cloud"
+  }
+};
 const results=new Map<string,CheckResult>();
 const running=new Map<string,Promise<CheckResult>>();
-export function cachedOfficialCheck(id:string):CheckResult|undefined{return results.get(id);}
+export function cachedOfficialCheck(id:string):CheckResult|undefined{
+ const entry=results.get(id)||cloudEvidence[id];
+ if(!entry?.checkedAt||Date.now()-Date.parse(entry.checkedAt)>7*24*60*60*1000)return undefined;
+ return entry;
+}
 export async function checkOfficialServer(id:string):Promise<CheckResult>{
  if(!isProbeEligible(id))return initialCatalogCheck({source:'official',vendorId:id});
  const prior=results.get(id);
  if(prior?.checkedAt&&Date.now()-Date.parse(prior.checkedAt)<60_000)return prior;
  const inProgress=running.get(id);if(inProgress)return inProgress;
  if(running.size>=3)return {status:'untested',message:'Connection checks are busy; retry shortly.'};
- const task=probeOfficialServer(id).then(result=>{results.set(id,result);return result;}).finally(()=>running.delete(id));
+ const task=probeOfficialServer(id).then(result=>{const scoped:CheckResult={...result,scope:'anonymous-local'};results.set(id,scoped);return scoped;}).finally(()=>running.delete(id));
  running.set(id,task);return task;
 }

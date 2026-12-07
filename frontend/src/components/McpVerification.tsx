@@ -3,7 +3,7 @@ import {apiPost,type ApiResponse} from '@/utils/fetchInterceptor';
 import {useAuth} from '@/contexts/AuthContext';
 import type {Server} from '@/types';
 export type CheckStatus='verified'|'auth_required'|'setup_required'|'unavailable'|'untested';
-export type CheckResult={status:CheckStatus;message:string;checkedAt?:string;toolCount?:number;protocol?:string};
+export type CheckResult={status:CheckStatus;message:string;checkedAt?:string;toolCount?:number;protocol?:string;scope?:'cloud'|'anonymous-local'|'configured'};
 export const checkLabels:Record<CheckStatus,string>={verified:'Verified · tools found',auth_required:'Authentication required',setup_required:'Setup required',unavailable:'Unavailable',untested:'Untested'};
 const eligible=new Set(['github','notion','figma','linear','stripe','sentry','supabase','atlassian','cloudflare-docs','paypal-sandbox']);
 export function initialCheck(source:string,endpoint?:string,vendorId?:string):CheckResult{
@@ -40,7 +40,7 @@ export default function McpVerification({baseline,vendorId,server,onChecked}:{ba
      <span className={'mcp-check-state mcp-check-'+current.status} title={current.message}><span aria-hidden="true"/>{checkLabels[current.status]}</span>
      {canTest&&<button type="button" className="mcp-check-button" disabled={busy} onClick={()=>void check()}>{busy?'Checking…':'Test connection'}</button>}
    </div>
-   {current.checkedAt&&<p className="mcp-check-detail" title={current.checkedAt}>{current.toolCount!==undefined?current.toolCount+' tools found · ':''}{server?'Configured check':'Anonymous check'} · {new Date(current.checkedAt).toLocaleString()}</p>}
+   {current.checkedAt&&<p className="mcp-check-detail" title={current.checkedAt}>{current.toolCount!==undefined?current.toolCount+' tools found · ':''}{server?'Configured check':current.scope==='cloud'?'Cloud check (anonymous)':'Anonymous check'} · {new Date(current.checkedAt).toLocaleString()}</p>}
    {result?.key===key&&<p className="mcp-check-detail" role="status">{current.message}</p>}
    {error&&<p className="mcp-check-detail" role="alert">{error}</p>}
  </div>;
