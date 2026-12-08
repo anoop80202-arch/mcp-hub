@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import { getSettingsPath } from '../config/index.js';
 import { WHATSAPP_REVISION, WHATSAPP_REPOSITORY, patchWhatsAppBridge, patchWhatsAppBridgeV1, patchWhatsAppBridgeV2, parseWhatsAppQR } from './whatsappBridgePatch.js';
 
-type Phase = 'idle'|'checking'|'missing'|'downloading'|'building'|'preparing-python'|'pairing'|'paired'|'stopping'|'error';
+type Phase = 'idle'|'checking'|'missing'|'installing-prerequisites'|'downloading'|'building'|'preparing-python'|'pairing'|'paired'|'stopping'|'error';
 interface SetupState { phase:Phase; message:string; missing?:string[]; qr?:string; qrExpiresAt?:number }
 let state:SetupState={phase:'idle',message:'Connect your own WhatsApp account using a local community bridge.'};
 let bridge:ChildProcess|undefined;
@@ -28,7 +28,15 @@ const safeEnv=():NodeJS.ProcessEnv=>{
   if(process.platform==='win32'){
     const compiler='C:\\msys64\\ucrt64\\bin';
     const key=Object.keys(result).find(k=>k.toLowerCase()==='path') || 'PATH';
-    if(existsSync(path.join(compiler,'gcc.exe'))) result[key]=compiler+path.delimiter+(result[key]||'');
+    // A running updater may have inherited PATH before WinGet installed tools.
+    const candidates = [
+      compiler,
+      path.join(process.env.ProgramFiles || 'C:\\Program Files','Go','bin'),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files','Git','cmd'),
+      ...(process.env.LOCALAPPDATA?[path.join(process.env.LOCALAPPDATA,'Microsoft','WinGet','Links'),path.join(process.env.LOCALAPPDATA,'Microsoft','WindowsApps'),path.join(process.env.LOCALAPPDATA,'Programs','Git','cmd')]:[]),
+      ...(process.env.USERPROFILE?[path.join(process.env.USERPROFILE,'.local','bin'),path.join(process.env.USERPROFILE,'go','bin')]:[]),
+    ];
+    result[key]=[...candidates.filter(p=>existsSync(p)),result[key]||''].join(path.delimiter);
     result.CGO_ENABLED='1';
   }
   result.GIT_TERMINAL_PROMPT='0';
@@ -54,22 +62,66 @@ function portOpen():Promise<boolean>{
 function clearPairingTimer(){if(pairingTimer) clearTimeout(pairingTimer);pairingTimer=undefined;}
 export function getWhatsAppSetupState(){
   if(state.qrExpiresAt && Date.now()>=state.qrExpiresAt) return {...state,qr:undefined,qrExpiresAt:undefined,message:'Waiting for a fresh pairing code. If none appears, stop and retry.'};
-  return {...state};
+  return {...state,canInstallPrerequisites:process.platform==='win32'&&process.arch==='x64'};
 }
 export function getWhatsAppConfig(){
   if(state.phase!=='paired'||!bridge||!ownedCheckout) return undefined;
   return {type:'stdio' as const,command:uvCommand,args:['--directory',path.join(ownedCheckout,'whatsapp-mcp-server'),'run','--no-sync','main.py'],description:'WhatsApp community integration — local paired bridge',repositoryUrl:WHATSAPP_REPOSITORY};
 }
-async function prepare(signal:AbortSignal){
+const prerequisites=[['git',['--version'],'Git'],['go',['version'],'Go 1.24.1+'],['uv',['--version'],'UV'],['gcc',['--version'],'C compiler (Windows: MSYS2 UCRT64 GCC)']] as const;
+async function missingPrerequisites(root:string,env:NodeJS.ProcessEnv,signal:AbortSignal){
+  const missing:string[]=[];
+  for(const [cmd,args,label] of prerequisites){
+    try{
+      const output=await run(cmd,[...args],root,env,signal);
+      if(cmd==='go'){
+        const v=/\bgo(\d+)\.(\d+)(?:\.(\d+))?\b/.exec(output);
+        if(!v || Number(v[1])<1 || (Number(v[1])===1 && (Number(v[2])<24 || (Number(v[2])===24 && Number(v[3]||0)<1)))) missing.push(label);
+      }
+    }catch{if(signal.aborted)throw new Error('Setup cancelled');missing.push(label);}
+  }
+  return missing;
+}
+async function installWindowsPrerequisites(missing:string[],root:string,signal:AbortSignal){
+  if(process.platform!=='win32'||process.arch!=='x64')throw new Error('Automatic prerequisite installation is available on x64 Windows only. Use the official installation links on other platforms.');
   const env=safeEnv();
+  await run('winget.exe',['--version'],root,env,signal);
+  const install=async(id:string,label:string,extra:string[]=[])=>{
+    publish('installing-prerequisites','Installing '+label+' with Windows Package Manager. Approve the Windows permission dialog if prompted.');
+    await run('winget.exe',['install','--id',id,'--exact','--source','winget','--accept-package-agreements','--accept-source-agreements','--disable-interactivity',...extra],root,safeEnv(),signal,900000);
+  };
+  if(missing.includes('Git'))await install('Git.Git','Git');
+  if(missing.includes('Go 1.24.1+'))await install('GoLang.Go','Go');
+  if(missing.includes('UV'))await install('astral-sh.uv','UV');
+  if(missing.includes('C compiler (Windows: MSYS2 UCRT64 GCC)')){
+    const bash='C:\\msys64\\usr\\bin\\bash.exe';
+    if(!existsSync(bash))await install('MSYS2.MSYS2','MSYS2',['--location','C:\\msys64']);
+    if(!existsSync(bash))throw new Error('MSYS2 was not found at C:\\msys64. Install it at that location or configure GCC manually.');
+    publish('installing-prerequisites','Updating MSYS2 packages before installing UCRT64 GCC.');
+    const msysEnv={...safeEnv(),MSYSTEM:'UCRT64',CHERE_INVOKING:'1'};
+    // MSYS2 requires a second update in a new shell when core packages change.
+    await run(bash,['-lc','pacman -Syu --noconfirm'],root,msysEnv,signal,900000);
+    await run(bash,['-lc','pacman -Syu --noconfirm'],root,msysEnv,signal,900000);
+    publish('installing-prerequisites','Installing UCRT64 GCC.');
+    await run(bash,['-lc','pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc'],root,msysEnv,signal,900000);
+  }
+}
+async function prepare(signal:AbortSignal,installMissing=false){
+  let env=safeEnv();
   const root=working();
   const dir=checkout();
   await fs.mkdir(root,{recursive:true});
   publish('checking','Checking Git, Go, UV and the C compiler.');
-  const prerequisites=[['git',['--version'],'Git'],['go',['version'],'Go 1.24.1+'],['uv',['--version'],'UV'],['gcc',['--version'],'C compiler (Windows: MSYS2 UCRT64 GCC)']] as const;
-  const missing:string[]=[];
-  for(const [cmd,args,label] of prerequisites){
-    try{await run(cmd,[...args],root,env,signal);}catch{if(signal.aborted)throw new Error('Setup cancelled');missing.push(label);}
+  let missing=await missingPrerequisites(root,env,signal);
+  if(missing.length&&installMissing){
+    try{await installWindowsPrerequisites(missing,root,signal);}
+    catch(error){
+      if(signal.aborted)throw error;
+      publish('missing','Automatic installation could not finish. '+(error instanceof Error?error.message:'Check the installer.')+' You may retry or use the official links.',{missing:await missingPrerequisites(root,safeEnv(),signal)});
+      return;
+    }
+    env=safeEnv();
+    missing=await missingPrerequisites(root,env,signal);
   }
   if(missing.length){publish('missing','Install the listed prerequisites, then retry.',{missing});return;}
   if(await portOpen()) throw new Error('Port 8080 is already in use. Stop the other bridge or service before retrying. ELIX will not kill it.');
@@ -143,12 +195,12 @@ async function prepare(signal:AbortSignal){
   current.once('error',()=>{if(bridge===current){clearPairingTimer();bridge=undefined;publish('error','Could not launch the local bridge. Check the compiler and antivirus permissions.');}});
   current.once('exit',()=>{if(bridge===current){clearPairingTimer();bridge=undefined; if(state.phase==='stopping')publish('idle','Bridge stopped. Your linked device data remains on disk.');else if(state.phase!=='error')publish('error','Bridge exited. Retry; check WhatsApp linked-device limits, network or local runtime prerequisites.');}});
 }
-export function startWhatsAppSetup(){
+export function startWhatsAppSetup(installMissing=false){
   if(job||bridge)return false;
   abort=new AbortController();
   const signal=abort.signal;
   publish('checking','Starting prerequisite checks.');
-  job=prepare(signal).catch(error=>{
+  job=prepare(signal,installMissing).catch(error=>{
     if(signal.aborted)publish('idle','Setup cancelled. Existing session files were preserved.');
     else publish('error',error instanceof Error?error.message:'WhatsApp setup failed.');
   }).finally(()=>{job=undefined;abort=undefined;});

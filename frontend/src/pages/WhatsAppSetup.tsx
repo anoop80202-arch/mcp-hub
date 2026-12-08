@@ -5,7 +5,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {useServerContext} from '@/contexts/ServerContext';
 import {apiGet,apiPost} from '@/utils/fetchInterceptor';
 import type {ServerConfig} from '@/types';
-type State={phase:string;message:string;missing?:string[];qr?:string;qrExpiresAt?:number};
+type State={phase:string;message:string;missing?:string[];qr?:string;qrExpiresAt?:number;canInstallPrerequisites?:boolean};
 const api='/integrations/whatsapp';
 export default function WhatsAppSetup(){
   const {localDesktopMode}=useAuth();
@@ -22,7 +22,7 @@ export default function WhatsAppSetup(){
     const poll=async()=>{const result=await apiGet(api);if(!active)return;if(result.success&&result.data){setState(result.data as State);setError(e=>e==='Unable to read local bridge status.'?'':e);}else {setState(s=>({...s,qr:undefined,qrExpiresAt:undefined}));setError('Unable to read local bridge status.');}timer=setTimeout(poll,2000);};
     void poll();return()=>{active=false;clearTimeout(timer);};
   },[localDesktopMode]);
-  const action=async(kind:'start'|'stop')=>{setBusy(true);setError('');try{const r=await apiPost(api+'/'+kind,kind==='start'?{consent:true}:undefined);if(!r.success)setError(r.message||'Request failed');else if(kind==='start')setState({phase:'checking',message:'Checking prerequisites…'});else setState({phase:'idle',message:'Bridge stopped.'});}finally{setBusy(false);}};
+  const action=async(kind:'start'|'stop',installMissing=false)=>{setBusy(true);setError('');try{const r=await apiPost(api+'/'+kind,kind==='start'?{consent:true,installMissing,installConsent:installMissing}:undefined);if(!r.success)setError(r.message||'Request failed');else if(kind==='start')setState({phase:'checking',message:'Checking prerequisites…'});else setState({phase:'idle',message:'Bridge stopped.'});}finally{setBusy(false);}};
   const add=async()=>{setBusy(true);setError('');try{
     const r=await apiGet(api+'/config');if(!r.success||!r.data){setError(r.message||'Pairing required');return;}
     const result=await apiPost('/servers',{name:'whatsapp',config:r.data as ServerConfig});if(!result.success)setError(result.message||'Could not add server');else triggerRefresh();
@@ -30,7 +30,7 @@ export default function WhatsAppSetup(){
   const qrVisible=state.phase==='pairing'&&!!state.qr&&!!state.qrExpiresAt&&now<state.qrExpiresAt;
   const secondsLeft=Math.max(0,Math.ceil(((state.qrExpiresAt||0)-now)/1000));
   const installed=allServers.find(s=>s.name==='whatsapp');
-  const running=['checking','downloading','building','preparing-python','pairing','paired','stopping'].includes(state.phase);
+  const running=['checking','installing-prerequisites','downloading','building','preparing-python','pairing','paired','stopping'].includes(state.phase);
   if(!localDesktopMode)return <section className="hub-card p-4"><p>WhatsApp QR pairing is available in ELIX local desktop mode only.</p><Link to="/market?tab=local">Back to Third-party</Link></section>;
   return <section className="hub-card p-5 space-y-4">
     <Link to="/market?tab=local" className="hub-btn ghost">Back to Third-party</Link>
@@ -41,7 +41,7 @@ export default function WhatsAppSetup(){
       <button className="hub-btn primary" disabled={!consent||running||busy} onClick={()=>void action('start')}>{state.phase==='error'||state.phase==='missing'?'Retry setup':'Check and start pairing'}</button>
       <button className="hub-btn ghost ml-2" disabled={!running||busy||state.phase==='stopping'} onClick={()=>void action('stop')}>Stop bridge</button>
       <p role="status" className="text-sm">{state.message}</p>
-      {state.missing?.length ? <div><p className="font-medium">Missing prerequisites</p><ul className="list-disc pl-5 text-sm">{state.missing.map(x=><li key={x}>{x}</li>)}</ul><p className="text-sm">Install from <a className="underline" href="https://git-scm.com/downloads" target="_blank" rel="noreferrer">Git</a>, <a className="underline" href="https://go.dev/dl/" target="_blank" rel="noreferrer">Go</a>, <a className="underline" href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noreferrer">UV</a> and <a className="underline" href="https://www.msys2.org/" target="_blank" rel="noreferrer">MSYS2 / UCRT64 GCC</a>. Install GCC using the upstream Windows guide; reopen ELIX if PATH changes.</p></div>:null}
+      {state.missing?.length ? <div><p className="font-medium">Missing prerequisites</p><ul className="list-disc pl-5 text-sm">{state.missing.map(x=><li key={x}>{x}</li>)}</ul>{state.canInstallPrerequisites&&<div className="my-3 space-y-2"><button className="hub-btn primary" disabled={!consent||running||busy} onClick={()=>{if(window.confirm('Install the listed prerequisites via Windows Package Manager and update MSYS2 packages if GCC is missing? Windows may request administrator approval. ELIX will then retry WhatsApp pairing.'))void action('start',true);}}>Install missing prerequisites and pair</button><p className="elix-catalog-note">Downloads official packages. Windows may request permission. Keep ELIX open until installation finishes.</p></div>}<p className="text-sm">Or install manually from <a className="underline" href="https://git-scm.com/downloads" target="_blank" rel="noreferrer">Git</a>, <a className="underline" href="https://go.dev/dl/" target="_blank" rel="noreferrer">Go</a>, <a className="underline" href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noreferrer">UV</a> and <a className="underline" href="https://www.msys2.org/" target="_blank" rel="noreferrer">MSYS2 / UCRT64 GCC</a>. Install GCC using the upstream Windows guide; reopen ELIX if PATH changes.</p></div>:null}
     </div>
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">2. Link your phone</h3>
       <p className="text-sm">Open WhatsApp on your phone → Linked devices → Link a device. Scan the current code. A saved linked device can reconnect without a QR.</p>
