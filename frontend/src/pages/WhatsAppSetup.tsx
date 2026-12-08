@@ -5,7 +5,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {useServerContext} from '@/contexts/ServerContext';
 import {apiGet,apiPost} from '@/utils/fetchInterceptor';
 import type {ServerConfig} from '@/types';
-type State={phase:string;message:string;missing?:string[];qr?:string;qrExpiresAt?:number;runtimeMode?:string};
+type State={phase:string;message:string;missing?:string[];qr?:string;qrExpiresAt?:number;runtimeMode?:string;diagnostics?:string[]};
 const api='/integrations/whatsapp';
 export default function WhatsAppSetup(){
   const {localDesktopMode}=useAuth();
@@ -23,7 +23,7 @@ export default function WhatsAppSetup(){
     const poll=async()=>{const result=await apiGet(api);if(!active)return;if(result.success&&result.data){setState(result.data as State);setBackendChecked(true);setError(e=>e==='Unable to read local bridge status.'?'':e);}else {setState(s=>({...s,qr:undefined,qrExpiresAt:undefined}));setError('Unable to read local bridge status.');}timer=setTimeout(poll,2000);};
     void poll();return()=>{active=false;clearTimeout(timer);};
   },[localDesktopMode]);
-  const action=async(kind:'start'|'stop')=>{setBusy(true);setError('');try{const r=await apiPost(api+'/'+kind,kind==='start'?{consent:true}:undefined);if(!r.success)setError(r.message||'Request failed');else if(kind==='start')setState({phase:'checking',message:'Preparing WhatsApp…'});else setState({phase:'idle',message:'Bridge stopped.'});}finally{setBusy(false);}};
+  const action=async(kind:'start'|'stop')=>{setBusy(true);setError('');try{const r=await apiPost(api+'/'+kind,kind==='start'?{consent:true}:undefined);if(!r.success)setError(r.message||'Request failed');else if(kind==='start')setState(s=>({...s,phase:'checking',message:'Preparing WhatsApp…',diagnostics:[],qr:undefined,qrExpiresAt:undefined}));else setState(s=>({...s,phase:'idle',message:'Bridge stopped.',qr:undefined,qrExpiresAt:undefined}));}finally{setBusy(false);}};
   const add=async()=>{setBusy(true);setError('');try{
     const r=await apiGet(api+'/config');if(!r.success||!r.data){setError(r.message||'Pairing required');return;}
     const result=await apiPost('/servers',{name:'whatsapp',config:r.data as ServerConfig});if(!result.success)setError(result.message||'Could not add server');else triggerRefresh();
@@ -44,6 +44,7 @@ export default function WhatsAppSetup(){
       <button className="hub-btn ghost ml-2" disabled={!running||busy||state.phase==='stopping'} onClick={()=>void action('stop')}>Stop bridge</button>
       <p role="status" className="text-sm">{staleBackend?'The backend is older than this page. ELIX must restart its backend before setup can proceed. No developer tools are needed.':state.message}</p>
       <p className="elix-catalog-note">Backend: {staleBackend?'outdated':state.runtimeMode||'checking'}</p>
+      {!!state.diagnostics?.length&&<details open={state.phase==='error'||running} className="border border-[var(--hub-line)] rounded-lg p-3"><summary className="text-sm font-medium cursor-pointer">Live setup activity</summary><div role="log" aria-label="WhatsApp startup diagnostics" className="mt-2 max-h-48 overflow-y-auto text-xs font-mono space-y-1 break-words">{state.diagnostics.map((line,i)=><div key={i}>{line}</div>)}</div><p className="elix-catalog-note mt-2">Automatically imported startup events. Private messages and QR payloads are excluded.</p></details>}
       {!staleBackend&&state.runtimeMode==='developer-build'&&state.missing?.length ? <div><p className="font-medium">Missing prerequisites</p><ul className="list-disc pl-5 text-sm">{state.missing.map(x=><li key={x}>{x}</li>)}</ul><p className="text-sm">For developer builds on unsupported platforms, install from <a className="underline" href="https://git-scm.com/downloads" target="_blank" rel="noreferrer">Git</a>, <a className="underline" href="https://go.dev/dl/" target="_blank" rel="noreferrer">Go</a>, <a className="underline" href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noreferrer">UV</a> and <a className="underline" href="https://www.msys2.org/" target="_blank" rel="noreferrer">MSYS2 / UCRT64 GCC</a>. Install GCC using the upstream Windows guide; reopen ELIX if PATH changes.</p></div>:null}
     </div>
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">2. Link your phone</h3>

@@ -6,10 +6,14 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { getSettingsPath } from '../config/index.js';
 import { preparePortableWhatsApp } from './whatsappPortable.js';
+import { bridgeStartupDiagnostic, bridgeExitDiagnostic } from './whatsappDiagnostics.js';
 import { WHATSAPP_REVISION, WHATSAPP_REPOSITORY, patchWhatsAppBridge, patchWhatsAppBridgeV1, patchWhatsAppBridgeV2, parseWhatsAppQR } from './whatsappBridgePatch.js';
 
 type Phase = 'idle'|'checking'|'missing'|'installing-prerequisites'|'downloading'|'building'|'preparing-python'|'pairing'|'paired'|'stopping'|'error';
 interface SetupState { phase:Phase; message:string; missing?:string[]; qr?:string; qrExpiresAt?:number }
+let diagnostics:string[]=[];
+let startupFailure:string|undefined;
+function record(message:string){if(diagnostics.at(-1)!==message)diagnostics=[...diagnostics.slice(-39),message];}
 let state:SetupState={phase:'idle',message:'Connect your own WhatsApp account using a local community bridge.'};
 let bridge:ChildProcess|undefined;
 let job:Promise<void>|undefined;
@@ -21,7 +25,7 @@ let mcpArgs:string[]=[];
 const working = () => path.join(path.dirname(getSettingsPath()),'integrations');
 const checkout = () => path.join(working(),'whatsapp');
 const port=8080;
-const publish = (phase:Phase,message:string,extra:Partial<SetupState>={}) => {state={phase,message,...extra};};
+const publish = (phase:Phase,message:string,extra:Partial<SetupState>={}) => {state={phase,message,...extra};record(message);};
 const safeEnv=():NodeJS.ProcessEnv=>{
   // Do not hand hub OAuth credentials, DB_URL, API keys, etc. to third-party code.
   const result:NodeJS.ProcessEnv={};
@@ -64,8 +68,8 @@ function portOpen():Promise<boolean>{
 function clearPairingTimer(){if(pairingTimer) clearTimeout(pairingTimer);pairingTimer=undefined;}
 export function getWhatsAppSetupState(){
   const runtimeMode=process.platform==='win32'?'portable-windows-v1':'developer-build';
-  if(state.qrExpiresAt && Date.now()>=state.qrExpiresAt) return {...state,runtimeMode,qr:undefined,qrExpiresAt:undefined,message:'Waiting for a fresh pairing code. If none appears, stop and retry.'};
-  return {...state,runtimeMode};
+  if(state.qrExpiresAt && Date.now()>=state.qrExpiresAt) return {...state,runtimeMode,diagnostics:[...diagnostics],qr:undefined,qrExpiresAt:undefined,message:'Waiting for a fresh pairing code. If none appears, stop and retry.'};
+  return {...state,runtimeMode,diagnostics:[...diagnostics]};
 }
 export function getWhatsAppConfig(){
   if(state.phase!=='paired'||!bridge||!ownedCheckout||!mcpCommand) return undefined;
@@ -143,12 +147,21 @@ async function prepare(signal:AbortSignal){
   publish('pairing','Starting the bridge. Scan the QR code when it appears, or wait for your saved linked device to reconnect.');
   const current=spawn(binary,[],{cwd:bridgeDir,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
   bridge=current;
-  // Never forward stdout/stderr to ELIX logs: upstream logs may contain personal messages.
-  current.stderr.resume();
+  // Both streams are consumed; only recognized startup events are retained.
+  // Raw terminal output can contain message text and pairing credentials.
+  record('Launching private bridge executable.');
+  const observe=(line:string)=>{
+    if(bridge!==current||state.phase!=='pairing')return;
+    const message=bridgeStartupDiagnostic(line);
+    if(message){record(message);if(/^(Could not|Local |Packaged |WhatsApp .*failed|WhatsApp rejected|QR scan timed|Bridge encountered)/.test(message))startupFailure=message;}
+  };
+  const stderr=createInterface({input:current.stderr});
+  stderr.on('line',observe);
   const lines=createInterface({input:current.stdout});
   pairingTimer=setTimeout(()=>{if(bridge===current&&state.phase==='pairing'){publish('error','Pairing timed out. Retry to obtain a fresh QR code.');current.kill();}},300000);
   lines.on('line',line=>{
     if(bridge!==current||state.phase==='stopping'||state.phase==='error')return;
+    observe(line);
     if(line.startsWith('ELIX_QR:')){
       const qr=parseWhatsAppQR(line);
       if(qr){
@@ -173,11 +186,13 @@ async function prepare(signal:AbortSignal){
       clearPairingTimer();publish('error','Your linked device was logged out. Retry to pair again.');current.kill();
     }
   });
-  current.once('error',()=>{if(bridge===current){clearPairingTimer();bridge=undefined;publish('error','Could not launch the local bridge. Check the downloaded runtime and antivirus permissions.');}});
-  current.once('exit',()=>{if(bridge===current){clearPairingTimer();bridge=undefined; if(state.phase==='stopping')publish('idle','Bridge stopped. Your linked device data remains on disk.');else if(state.phase!=='error')publish('error','Bridge exited. Retry; check WhatsApp linked-device limits, network or local runtime prerequisites.');}});
+  current.once('error',(error:NodeJS.ErrnoException)=>{if(bridge===current){clearPairingTimer();bridge=undefined;const code=error.code;publish('error',code==='ENOENT'?'Private bridge executable or working directory is missing.':code==='EACCES'||code==='EPERM'?'Windows denied execution of the private bridge.':'Could not launch the private bridge executable.');}});
+  // close fires after stdout/stderr drain; exit alone can lose the final error.
+  current.once('close',(code,signal)=>{if(bridge===current){clearPairingTimer();bridge=undefined; const exit=bridgeExitDiagnostic(code,signal);record(exit);if(state.phase==='stopping')publish('idle','Bridge stopped. Your linked device data remains on disk.');else if(state.phase!=='error')publish('error',startupFailure?startupFailure+' '+exit:exit+' No recognized startup error was reported.');}});
 }
 export function startWhatsAppSetup(){
   if(job||bridge)return false;
+  diagnostics=[];startupFailure=undefined;
   abort=new AbortController();
   const signal=abort.signal;
   publish('checking','Preparing the WhatsApp integration.');
@@ -196,7 +211,7 @@ export async function stopWhatsAppSetup(){
   publish('stopping','Stopping the local bridge.');
   await new Promise<void>(resolve=>{
     const timer=setTimeout(()=>{current.kill('SIGKILL');resolve();},3000);
-    current.once('exit',()=>{clearTimeout(timer);resolve();});
+    current.once('close',()=>{clearTimeout(timer);resolve();});
     current.kill();
   });
 }
