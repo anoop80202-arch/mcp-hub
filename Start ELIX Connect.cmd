@@ -1,29 +1,22 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title ELIX MCP Hub - Development
+title ELIX MCP Hub - Auto-updating development
 where node >nul 2>&1
 if errorlevel 1 (
   echo Install Node.js 22 or newer first.
   exit /b 1
 )
-if not exist "node_modules\tsx\dist\cli.mjs" (
-  echo Run Install ELIX Connect.cmd first.
+if not exist "scripts\windows-auto-update.js" (
+  echo ELIX automatic updater is missing. Update the ELIX source checkout first.
   exit /b 1
 )
-if not exist "node_modules\vite\bin\vite.js" (
-  echo Run Install ELIX Connect.cmd first.
-  exit /b 1
-)
-set "MCPHUB_HOST=127.0.0.1"
-set "ELIX_LOCAL_DESKTOP=true"
-set "PORT=3000"
-set "NODE_ENV=development"
-set "MCPHUB_SETTING_PATH=%CD%\data\mcp_settings.dev.json"
-echo Starting ELIX MCP Hub backend and frontend in this terminal.
-echo Open http://127.0.0.1:5173/ after both services report ready.
-echo Press Ctrl+C to stop the services.
-node scripts/dev-desktop.js
+echo Starting ELIX MCP Hub with the safe automatic updater.
+echo It checks the elix-dev branch and restarts the backend when code changes.
+echo Local source changes are never overwritten.
+echo Keep this window open while using ELIX.
+echo Update log: data\elix-auto-update.log
+node scripts/windows-auto-update.js
 set "HUB_EXIT=%ERRORLEVEL%"
-if not "%HUB_EXIT%"=="0" echo ELIX MCP Hub stopped with exit code %HUB_EXIT%.
+if not "%HUB_EXIT%"=="0" echo ELIX updater stopped with exit code %HUB_EXIT%.
 exit /b %HUB_EXIT%

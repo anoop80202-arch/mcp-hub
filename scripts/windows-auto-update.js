@@ -30,6 +30,11 @@ export function classifyChanges(paths) {
   return { dependencies, restart };
 }
 
+export function isWhatsAppRuntimeReady(data) {
+  return data?.runtimeMode === 'portable-windows-v1' &&
+    data?.runtimePackage === 'whatsapp-runtime-v4';
+}
+
 function log(message) {
   fs.appendFileSync(logFile, `[${new Date().toISOString()}] ${message}\n`);
 }
@@ -134,8 +139,9 @@ async function checkAppHealth() {
       signal:AbortSignal.timeout(3000),
     });
     const integrationBody=await integration.json();
-    if(!integration.ok||integrationBody.data?.runtimeMode!=='portable-windows-v1'){
-      status('Backend version mismatch: portable WhatsApp API is not ready.');
+    if(!integration.ok||!isWhatsAppRuntimeReady(integrationBody.data)){
+      const found=integrationBody.data?.runtimePackage||'unknown';
+      status('Backend version mismatch: expected whatsapp-runtime-v4, found '+found+'.');
       throw new Error('Backend version mismatch');
     }
     if (!lastHealthy) log('Backend ready: verified login-free public configuration and portable WhatsApp API.');
