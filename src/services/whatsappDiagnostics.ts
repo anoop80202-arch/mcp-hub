@@ -3,6 +3,22 @@
 export function bridgeStartupDiagnostic(raw:string):string|undefined {
   const line=raw.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').trim();
   if(line.startsWith('ELIX_QR:'))return undefined;
+  const stages:Record<string,string>={
+    'ELIX_STAGE:session-db':'Opening the local linked-device database.',
+    'ELIX_STAGE:device':'Loading the local device session.',
+    'ELIX_STAGE:client':'Initializing the WhatsApp client.',
+    'ELIX_STAGE:message-db':'Opening the local message database.',
+    'ELIX_STAGE:databases-ready':'Local databases initialized.',
+    'ELIX_STAGE:connecting':'Connecting to WhatsApp.',
+    'ELIX_STAGE:qr-channel':'Opening the pairing-code channel.',
+    'ELIX_STAGE:waiting-qr':'WhatsApp transport connected; waiting for a pairing code.',
+    'ELIX_FAILURE:qr-channel':'Could not open the WhatsApp pairing-code channel.',
+    'ELIX_FAILURE:qr-timeout':'QR scan timed out.',
+    'ELIX_FAILURE:client-outdated':'WhatsApp rejected the client version as outdated.',
+    'ELIX_FAILURE:multidevice':'WhatsApp rejected the linked-device pairing mode.',
+    'ELIX_FAILURE:qr-event':'WhatsApp rejected or interrupted the pairing-code channel.',
+  };
+  if(Object.prototype.hasOwnProperty.call(stages,line))return stages[line];
   const msg=/^(?:\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+\[(?:Client|Database|Client\/[^\]]+|Database\/[^\]]+)\s+(?:INFO|WARN|ERROR|DEBUG)\]\s+)?(.*)$/.exec(line)?.[1]||'';
   if(/^Starting WhatsApp client\.\.\.$/.test(msg))return 'WhatsApp client started.';
   if(/^Created new device$/.test(msg))return 'Created a new local device session.';

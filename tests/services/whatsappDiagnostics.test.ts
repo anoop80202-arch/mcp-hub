@@ -16,3 +16,9 @@ describe('WhatsApp startup diagnostics',()=>{
     expect(bridgeExitDiagnostic(0,null)).toBe('Bridge exited (code 0).');
   });
 });
+
+test('structured portable checkpoints are recognized without arbitrary payloads',()=>{
+  expect(bridgeStartupDiagnostic('ELIX_STAGE:databases-ready')).toBe('Local databases initialized.');
+  expect(bridgeStartupDiagnostic('ELIX_FAILURE:client-outdated')).toContain('outdated');
+  expect(bridgeStartupDiagnostic('ELIX_STAGE:private token')).toBeUndefined();
+});

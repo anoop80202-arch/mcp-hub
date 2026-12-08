@@ -64,3 +64,24 @@ export function parseWhatsAppQR(line: string, now = Date.now()): {qr:string;qrEx
   if (ttl < 1000 || ttl > 120000 || png.length < 60 || png.length > 150000 || png.length % 4 !== 0) return undefined;
   return {qr:png,qrExpiresAt:now+ttl};
 }
+
+/** Portable V2: safe stage markers, explicit QR errors and an offline SQLite smoke test. */
+export function patchPortableWhatsAppBridge(source:string):string {
+  let output=patchWhatsAppBridge(source);
+  const replacements:[string,string][]=[
+    ['container, err := sqlstore.New(', 'fmt.Println("ELIX_STAGE:session-db")\n\tcontainer, err := sqlstore.New('],
+    ['deviceStore, err := container.GetFirstDevice()', 'fmt.Println("ELIX_STAGE:device")\n\tdeviceStore, err := container.GetFirstDevice()'],
+    ['client := whatsmeow.NewClient(deviceStore, logger)', 'fmt.Println("ELIX_STAGE:client")\n\tclient := whatsmeow.NewClient(deviceStore, logger)'],
+    ['messageStore, err := NewMessageStore()', 'fmt.Println("ELIX_STAGE:message-db")\n\tmessageStore, err := NewMessageStore()'],
+    ['defer messageStore.Close()', 'defer messageStore.Close()\n\tfmt.Println("ELIX_STAGE:databases-ready")\n\tif len(os.Args) == 2 && os.Args[1] == "--elix-smoke" { fmt.Println("ELIX_SMOKE_OK"); return }'],
+    ['qrChan, _ := client.GetQRChannel(context.Background())', 'fmt.Println("ELIX_STAGE:qr-channel")\n\t\tqrChan, qrErr := client.GetQRChannel(context.Background())\n\t\tif qrErr != nil { fmt.Println("ELIX_FAILURE:qr-channel"); return }'],
+    ['// Connect to WhatsApp\n\tif client.Store.ID == nil', 'fmt.Println("ELIX_STAGE:connecting")\n\t// Connect to WhatsApp\n\tif client.Store.ID == nil'],
+    ['// Print QR code for pairing with phone', 'fmt.Println("ELIX_STAGE:waiting-qr")\n\t\t// Print QR code for pairing with phone'],
+    ['connected <- true\n\t\t\t\tbreak\n\t\t\t}', 'connected <- true\n\t\t\t\tbreak\n\t\t\t} else {\n\t\t\t\tswitch evt.Event {\n\t\t\t\tcase "timeout": fmt.Println("ELIX_FAILURE:qr-timeout")\n\t\t\t\tcase "err-client-outdated": fmt.Println("ELIX_FAILURE:client-outdated")\n\t\t\t\tcase "err-scanned-without-multidevice": fmt.Println("ELIX_FAILURE:multidevice")\n\t\t\t\tdefault: fmt.Println("ELIX_FAILURE:qr-event")\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}'],
+  ];
+  for(const [before,after] of replacements){
+    if(output.split(before).length!==2)throw Error('Portable bridge checkpoint source does not match pinned revision: '+before.slice(0,40));
+    output=output.replace(before,()=>after);
+  }
+  return output;
+}

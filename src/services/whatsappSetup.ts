@@ -158,7 +158,7 @@ async function prepare(signal:AbortSignal){
   const stderr=createInterface({input:current.stderr});
   stderr.on('line',observe);
   const lines=createInterface({input:current.stdout});
-  pairingTimer=setTimeout(()=>{if(bridge===current&&state.phase==='pairing'){publish('error','Pairing timed out. Retry to obtain a fresh QR code.');current.kill();}},300000);
+  pairingTimer=setTimeout(()=>{if(bridge===current&&state.phase==='pairing'){publish('error','Pairing timed out. Last startup event: '+(diagnostics[diagnostics.length-1]||'unknown')+'.');current.kill();}},300000);
   lines.on('line',line=>{
     if(bridge!==current||state.phase==='stopping'||state.phase==='error')return;
     observe(line);

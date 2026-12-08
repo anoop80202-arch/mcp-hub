@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {WHATSAPP_REPOSITORY,WHATSAPP_REVISION,patchWhatsAppBridge} from '../src/services/whatsappBridgePatch.ts';
+import {WHATSAPP_REPOSITORY,WHATSAPP_REVISION,patchPortableWhatsAppBridge} from '../src/services/whatsappBridgePatch.ts';
 
 if(process.platform!=='win32'||process.arch!=='x64')throw Error('Windows x64 build runner required');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'elix-whatsapp-package-'));
@@ -15,7 +15,7 @@ try{
   run('git',['checkout','--detach',WHATSAPP_REVISION],upstream);
   const goDir=path.join(upstream,'whatsapp-bridge');
   const source=path.join(goDir,'main.go');
-  fs.writeFileSync(source,patchWhatsAppBridge(fs.readFileSync(source,'utf8')));
+  fs.writeFileSync(source,patchPortableWhatsAppBridge(fs.readFileSync(source,'utf8')));
   const bridge=path.join(bundle,'whatsapp-bridge');
   const server=path.join(bundle,'whatsapp-mcp-server');
   fs.mkdirSync(bridge,{recursive:true});fs.mkdirSync(server,{recursive:true});
@@ -51,6 +51,12 @@ try{
   // Verify relocation without relying on the runner's Python installation.
   const relocated=path.join(root,'relocated');
   fs.renameSync(bundle,relocated);
+  // Exercise the real relocated bridge and SQLite without Go/GCC on PATH or an account.
+  const smokeDir=path.join(root,'bridge-smoke');fs.mkdirSync(smokeDir);
+  const systemRoot=process.env.SystemRoot||'C:\\Windows';
+  const smoke=execFileSync(path.join(relocated,'whatsapp-bridge','elix-whatsapp-bridge.exe'),['--elix-smoke'],{cwd:smokeDir,env:{...process.env,PATH:path.join(systemRoot,'System32')},encoding:'utf8',timeout:30000});
+  if(!smoke.includes('ELIX_SMOKE_OK')||!fs.existsSync(path.join(smokeDir,'store','messages.db')))throw Error('Relocated bridge SQLite smoke test failed');
+  console.log('Relocated bridge and SQLite startup verified without system developer tools.');
   run(path.join(relocated,'python','python.exe'),['-I',path.join(relocated,'whatsapp-mcp-server','elix_entry.py'),'--elix-smoke'],root);
   fs.rmSync(output,{force:true});
   run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Compress-Archive -LiteralPath @('"+path.join(relocated,'python').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-mcp-server').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-bridge').replace(/'/g,"''")+"','"+path.join(relocated,'UPSTREAM-LICENSE').replace(/'/g,"''")+"','"+path.join(relocated,'requirements.lock.txt').replace(/'/g,"''")+"') -DestinationPath '"+output.replace(/'/g,"''")+"' -CompressionLevel Optimal"]);
