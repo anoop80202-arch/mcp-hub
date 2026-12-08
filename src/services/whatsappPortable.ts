@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import AdmZip from 'adm-zip';
 
-export const WHATSAPP_PORTABLE_TAG='whatsapp-runtime-v2';
+export const WHATSAPP_PORTABLE_TAG='whatsapp-runtime-v3';
 const repo='https://api.github.com/repos/anoop80202-arch/mcp-hub';
 const filename='elix-whatsapp-windows-x64.zip';
 const limit=180*1024*1024;

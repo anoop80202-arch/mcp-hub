@@ -1,8 +1,9 @@
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import {createInterface} from 'node:readline';
 import path from 'node:path';
-import {WHATSAPP_REPOSITORY,WHATSAPP_REVISION,patchPortableWhatsAppBridge} from '../src/services/whatsappBridgePatch.ts';
+import {WHATSAPP_REPOSITORY,WHATSAPP_REVISION,WHATSAPP_CLIENT_REVISION,patchCurrentWhatsAppBridge,parseWhatsAppQR} from '../src/services/whatsappBridgePatch.ts';
 
 if(process.platform!=='win32'||process.arch!=='x64')throw Error('Windows x64 build runner required');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'elix-whatsapp-package-'));
@@ -15,7 +16,12 @@ try{
   run('git',['checkout','--detach',WHATSAPP_REVISION],upstream);
   const goDir=path.join(upstream,'whatsapp-bridge');
   const source=path.join(goDir,'main.go');
-  fs.writeFileSync(source,patchPortableWhatsAppBridge(fs.readFileSync(source,'utf8')));
+  fs.writeFileSync(source,patchCurrentWhatsAppBridge(fs.readFileSync(source,'utf8')));
+  run('go',['get','go.mau.fi/whatsmeow@'+WHATSAPP_CLIENT_REVISION],goDir);
+  run('go',['mod','tidy'],goDir);
+  fs.mkdirSync(bundle,{recursive:true});
+  fs.copyFileSync(path.join(goDir,'go.mod'),path.join(bundle,'bridge.go.mod'));
+  fs.copyFileSync(path.join(goDir,'go.sum'),path.join(bundle,'bridge.go.sum'));
   const bridge=path.join(bundle,'whatsapp-bridge');
   const server=path.join(bundle,'whatsapp-mcp-server');
   fs.mkdirSync(bridge,{recursive:true});fs.mkdirSync(server,{recursive:true});
@@ -57,8 +63,27 @@ try{
   const smoke=execFileSync(path.join(relocated,'whatsapp-bridge','elix-whatsapp-bridge.exe'),['--elix-smoke'],{cwd:smokeDir,env:{...process.env,PATH:path.join(systemRoot,'System32')},encoding:'utf8',timeout:30000});
   if(!smoke.includes('ELIX_SMOKE_OK')||!fs.existsSync(path.join(smokeDir,'store','messages.db')))throw Error('Relocated bridge SQLite smoke test failed');
   console.log('Relocated bridge and SQLite startup verified without system developer tools.');
+  // Check a real unauthenticated handshake and PNG QR with an empty disposable
+  // session. Never log or retain the QR payload or link any account.
+  const qrDir=path.join(root,'qr-smoke');fs.mkdirSync(qrDir);
+  await new Promise((resolve,reject)=>{
+    const child=spawn(path.join(relocated,'whatsapp-bridge','elix-whatsapp-bridge.exe'),[],{cwd:qrDir,env:{...process.env,PATH:path.join(systemRoot,'System32')},windowsHide:true,stdio:['ignore','pipe','pipe']});
+    let result='';let last='none';let settled=false;
+    const finish=(message)=>{if(settled)return;settled=true;clearTimeout(timer);if(message)reject(Error(message));else resolve();};
+    const timer=setTimeout(()=>{result='Live QR smoke timed out at '+last;child.kill();},60000);
+    child.stderr.resume();
+    createInterface({input:child.stdout}).on('line',line=>{
+      if(result)return;
+      if(/^ELIX_STAGE:[a-z-]+$/.test(line))last=line;
+      if(/^ELIX_FAILURE:[a-z-]+$/.test(line)){result='Live QR smoke rejected: '+line;child.kill();}
+      if(parseWhatsAppQR(line)){result='ok';child.kill();}
+    });
+    child.once('error',()=>finish('Could not launch live QR smoke test'));
+    child.once('close',(code)=>finish(result==='ok'?undefined:result||'Live QR smoke exited at '+last+' (code '+code+')'));
+  });
+  console.log('Live WhatsApp handshake and valid QR generation verified without pairing an account.');
   run(path.join(relocated,'python','python.exe'),['-I',path.join(relocated,'whatsapp-mcp-server','elix_entry.py'),'--elix-smoke'],root);
   fs.rmSync(output,{force:true});
-  run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Compress-Archive -LiteralPath @('"+path.join(relocated,'python').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-mcp-server').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-bridge').replace(/'/g,"''")+"','"+path.join(relocated,'UPSTREAM-LICENSE').replace(/'/g,"''")+"','"+path.join(relocated,'requirements.lock.txt').replace(/'/g,"''")+"') -DestinationPath '"+output.replace(/'/g,"''")+"' -CompressionLevel Optimal"]);
+  run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Compress-Archive -LiteralPath @('"+path.join(relocated,'python').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-mcp-server').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-bridge').replace(/'/g,"''")+"','"+path.join(relocated,'UPSTREAM-LICENSE').replace(/'/g,"''")+"','"+path.join(relocated,'requirements.lock.txt').replace(/'/g,"''")+"','"+path.join(relocated,'bridge.go.mod').replace(/'/g,"''")+"','"+path.join(relocated,'bridge.go.sum').replace(/'/g,"''")+"') -DestinationPath '"+output.replace(/'/g,"''")+"' -CompressionLevel Optimal"]);
   console.log('Ready-to-run Windows package created; no WhatsApp account used in build.');
 }finally{fs.rmSync(root,{recursive:true,force:true});}

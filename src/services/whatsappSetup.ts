@@ -5,7 +5,7 @@ import net from 'node:net';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { getSettingsPath } from '../config/index.js';
-import { preparePortableWhatsApp } from './whatsappPortable.js';
+import { preparePortableWhatsApp, WHATSAPP_PORTABLE_TAG } from './whatsappPortable.js';
 import { bridgeStartupDiagnostic, bridgeExitDiagnostic } from './whatsappDiagnostics.js';
 import { WHATSAPP_REVISION, WHATSAPP_REPOSITORY, patchWhatsAppBridge, patchWhatsAppBridgeV1, patchWhatsAppBridgeV2, parseWhatsAppQR } from './whatsappBridgePatch.js';
 
@@ -68,8 +68,9 @@ function portOpen():Promise<boolean>{
 function clearPairingTimer(){if(pairingTimer) clearTimeout(pairingTimer);pairingTimer=undefined;}
 export function getWhatsAppSetupState(){
   const runtimeMode=process.platform==='win32'?'portable-windows-v1':'developer-build';
-  if(state.qrExpiresAt && Date.now()>=state.qrExpiresAt) return {...state,runtimeMode,diagnostics:[...diagnostics],qr:undefined,qrExpiresAt:undefined,message:'Waiting for a fresh pairing code. If none appears, stop and retry.'};
-  return {...state,runtimeMode,diagnostics:[...diagnostics]};
+  const runtimePackage=process.platform==='win32'?WHATSAPP_PORTABLE_TAG:undefined;
+  if(state.qrExpiresAt && Date.now()>=state.qrExpiresAt) return {...state,runtimeMode,runtimePackage,diagnostics:[...diagnostics],qr:undefined,qrExpiresAt:undefined,message:'Waiting for a fresh pairing code. If none appears, stop and retry.'};
+  return {...state,runtimeMode,runtimePackage,diagnostics:[...diagnostics]};
 }
 export function getWhatsAppConfig(){
   if(state.phase!=='paired'||!bridge||!ownedCheckout||!mcpCommand) return undefined;

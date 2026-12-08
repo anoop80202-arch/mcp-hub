@@ -85,3 +85,22 @@ export function patchPortableWhatsAppBridge(source:string):string {
   }
   return output;
 }
+
+// Pin a maintained upstream library revision; do not override or spoof its
+// advertised client version. Updating this pin requires a new package release.
+export const WHATSAPP_CLIENT_REVISION='f9f3b1a41006e943fb35f90a72958c2415ec9a9c';
+export function patchCurrentWhatsAppBridge(source:string):string{
+  let output=patchPortableWhatsAppBridge(source);
+  const replacements:[string,string][]=[
+    ['client.Download(downloader)','client.Download(context.Background(), downloader)'],
+    ['sqlstore.New("sqlite3",','sqlstore.New(context.Background(), "sqlite3",'],
+    ['container.GetFirstDevice()','container.GetFirstDevice(context.Background())'],
+    ['client.GetGroupInfo(jid)','client.GetGroupInfo(context.Background(), jid)'],
+    ['client.Store.Contacts.GetContact(jid)','client.Store.Contacts.GetContact(context.Background(), jid)'],
+  ];
+  for(const [before,after] of replacements){
+    if(output.split(before).length!==2)throw Error('Unexpected source during Whatsmeow API migration: '+before);
+    output=output.replace(before,()=>after);
+  }
+  return output;
+}
