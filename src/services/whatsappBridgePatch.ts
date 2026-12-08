@@ -102,5 +102,8 @@ export function patchCurrentWhatsAppBridge(source:string):string{
     if(output.split(before).length!==2)throw Error('Unexpected source during Whatsmeow API migration: '+before);
     output=output.replace(before,()=>after);
   }
+  const start = 'if !startRESTServer(client, messageStore, 8080) { client.Disconnect(); return }';
+  if (output.split(start).length !== 2) throw new Error('WhatsApp bridge startup marker missing for ELIX MCP handlers');
+  output = output.replace(start, 'registerELIXMCPHandlers(client)\n\t' + start);
   return output;
 }

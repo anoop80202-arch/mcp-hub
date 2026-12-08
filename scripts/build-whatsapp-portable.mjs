@@ -10,6 +10,7 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'elix-whatsapp-package-'));
 const upstream=path.join(root,'upstream');
 const bundle=path.join(root,'bundle');
 const output=path.resolve('elix-whatsapp-windows-x64.zip');
+const project=process.cwd();
 const run=(cmd,args,cwd=root,env=process.env)=>execFileSync(cmd,args,{cwd,env,stdio:'inherit',timeout:900000});
 try{
   run('git',['clone','--no-checkout',WHATSAPP_REPOSITORY,upstream]);
@@ -17,6 +18,7 @@ try{
   const goDir=path.join(upstream,'whatsapp-bridge');
   const source=path.join(goDir,'main.go');
   fs.writeFileSync(source,patchCurrentWhatsAppBridge(fs.readFileSync(source,'utf8')));
+  fs.copyFileSync(path.join(project,'scripts','whatsapp-bridge','elix_actions.go'),path.join(goDir,'elix_actions.go'));
   run('go',['get','go.mau.fi/whatsmeow@'+WHATSAPP_CLIENT_REVISION],goDir);
   run('go',['mod','tidy'],goDir);
   fs.mkdirSync(bundle,{recursive:true});
@@ -36,6 +38,7 @@ try{
   run('uv',['export','--frozen','--no-dev','--no-emit-project','--format','requirements-txt','--output-file',requirements],pyDir,pythonEnv);
   run('uv',['pip','install','--python',privatePython,'--target',path.join(server,'vendor'),'--require-hashes','--no-deps','-r',requirements],root,pythonEnv);
   for(const name of ['main.py','whatsapp.py','audio.py'])fs.copyFileSync(path.join(pyDir,name),path.join(server,name));
+  for(const name of ['main.py','elix_whatsapp.py'])fs.copyFileSync(path.join(project,'scripts','whatsapp-mcp-server',name),path.join(server,name));
   fs.copyFileSync(path.join(upstream,'LICENSE'),path.join(bundle,'UPSTREAM-LICENSE'));
   fs.copyFileSync(requirements,path.join(bundle,'requirements.lock.txt'));
   const whatsapp=path.join(server,'whatsapp.py');
@@ -50,6 +53,8 @@ try{
     'sys.path[:0] = [str(root), str(root / "vendor")]',
     'if "--elix-smoke" in sys.argv:',
     '    import main, sqlite3, whatsapp',
+    '    count = main.verify_tool_registration()',
+    '    print("ELIX_TOOL_COUNT:" + str(count))',
     '    print("ELIX portable imports OK")',
     'else:',
     '    runpy.run_path(str(root / "main.py"), run_name="__main__")',
@@ -82,7 +87,9 @@ try{
     child.once('close',(code)=>finish(result==='ok'?undefined:result||'Live QR smoke exited at '+last+' (code '+code+')'));
   });
   console.log('Live WhatsApp handshake and valid QR generation verified without pairing an account.');
-  run(path.join(relocated,'python','python.exe'),['-I',path.join(relocated,'whatsapp-mcp-server','elix_entry.py'),'--elix-smoke'],root);
+  const toolSmoke=execFileSync(path.join(relocated,'python','python.exe'),['-I',path.join(relocated,'whatsapp-mcp-server','elix_entry.py'),'--elix-smoke'],{cwd:root,encoding:'utf8',timeout:30000});
+  if(!toolSmoke.includes('ELIX_TOOL_COUNT:40'))throw Error('Portable MCP server did not register exactly 40 WhatsApp tools: '+toolSmoke.trim());
+  console.log('Portable Python MCP server registered exactly 40 tools.');
   fs.rmSync(output,{force:true});
   run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Compress-Archive -LiteralPath @('"+path.join(relocated,'python').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-mcp-server').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-bridge').replace(/'/g,"''")+"','"+path.join(relocated,'UPSTREAM-LICENSE').replace(/'/g,"''")+"','"+path.join(relocated,'requirements.lock.txt').replace(/'/g,"''")+"','"+path.join(relocated,'bridge.go.mod').replace(/'/g,"''")+"','"+path.join(relocated,'bridge.go.sum').replace(/'/g,"''")+"') -DestinationPath '"+output.replace(/'/g,"''")+"' -CompressionLevel Optimal"]);
   console.log('Ready-to-run Windows package created; no WhatsApp account used in build.');
