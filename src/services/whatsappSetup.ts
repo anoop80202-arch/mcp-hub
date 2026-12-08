@@ -5,7 +5,7 @@ import net from 'node:net';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { getSettingsPath } from '../config/index.js';
-import { WHATSAPP_REVISION, WHATSAPP_REPOSITORY, patchWhatsAppBridge, patchWhatsAppBridgeV1 } from './whatsappBridgePatch.js';
+import { WHATSAPP_REVISION, WHATSAPP_REPOSITORY, patchWhatsAppBridge, patchWhatsAppBridgeV1, patchWhatsAppBridgeV2, parseWhatsAppQR } from './whatsappBridgePatch.js';
 
 type Phase = 'idle'|'checking'|'missing'|'downloading'|'building'|'preparing-python'|'pairing'|'paired'|'stopping'|'error';
 interface SetupState { phase:Phase; message:string; missing?:string[]; qr?:string; qrExpiresAt?:number }
@@ -88,7 +88,7 @@ async function prepare(signal:AbortSignal){
   const patched=patchWhatsAppBridge(upstream);
   const main=path.join(bridgeDir,'main.go');
   const existing=(await fs.readFile(main,'utf8')).replace(/\r\n/g,'\n').trim();
-  if(existing!==upstream.trim() && existing!==patched.trim() && existing!==patchWhatsAppBridgeV1(upstream).trim()) throw new Error('WhatsApp bridge has local source edits. Refusing to overwrite them.');
+  if(existing!==upstream.trim() && existing!==patched.trim() && existing!==patchWhatsAppBridgeV1(upstream).trim() && existing!==patchWhatsAppBridgeV2(upstream).trim()) throw new Error('WhatsApp bridge has local source edits. Refusing to overwrite them.');
   // Refuse modifications to tracked dependencies or Python server files.
   const dirty=await run('git',['diff','--name-only','HEAD'],dir,env,signal);
   if(dirty.split(/\r?\n/).filter(Boolean).some(p=>p!=='whatsapp-bridge/main.go')) throw new Error('WhatsApp integration has other local source edits; setup paused.');
@@ -117,9 +117,11 @@ async function prepare(signal:AbortSignal){
   lines.on('line',line=>{
     if(bridge!==current||state.phase==='stopping'||state.phase==='error')return;
     if(line.startsWith('ELIX_QR:')){
-      const png=line.slice(8).trim();
-      if(png.length<150000&&/^[A-Za-z0-9+/=]+$/.test(png)){
-        publish('pairing','Scan this code from WhatsApp → Linked devices → Link a device.',{qr:png,qrExpiresAt:Date.now()+60000});
+      const qr=parseWhatsAppQR(line);
+      if(qr){
+        publish('pairing','Scan this code from WhatsApp → Linked devices → Link a device.',qr);
+      }else{
+        publish('pairing','Waiting for a valid QR code from the local bridge.');
       }
     }else if(line==='ELIX_PAIRED'){
       clearPairingTimer();

@@ -1,4 +1,4 @@
-import { patchWhatsAppBridge } from '../../src/services/whatsappBridgePatch.js';
+import { patchWhatsAppBridge, patchWhatsAppBridgeV2, parseWhatsAppQR } from '../../src/services/whatsappBridgePatch.js';
 const fixture=[
   '"github.com/mdp/qrterminal"',
   '"net/http"',
@@ -28,4 +28,17 @@ test('bridge is restricted to localhost and emits machine-readable QR',()=>{
 test('unreviewed or already-patched source fails closed',()=>{
   expect(()=>patchWhatsAppBridge('different upstream')).toThrow();
   expect(()=>patchWhatsAppBridge(patchWhatsAppBridge(fixture))).toThrow();
+});
+
+test('V3 uses the real QR channel timeout and recognizes the previous patch for migration',()=>{
+  expect(patchWhatsAppBridge(fixture)).toContain('evt.Timeout.Milliseconds()');
+  expect(patchWhatsAppBridgeV2(fixture)).toContain('fmt.Println("ELIX_QR:"');
+});
+test('QR events use their actual expiry and reject malformed/legacy events',()=>{
+  const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+  expect(parseWhatsAppQR('ELIX_QR:20000:'+png,1000)).toEqual({qr:png,qrExpiresAt:21000});
+  expect(parseWhatsAppQR('ELIX_QR:60000:'+png,1000)?.qrExpiresAt).toBe(61000);
+  expect(parseWhatsAppQR('ELIX_QR:'+png)).toBeUndefined();
+  expect(parseWhatsAppQR('ELIX_QR:0:'+png)).toBeUndefined();
+  expect(parseWhatsAppQR('ELIX_QR:20000:garbage')).toBeUndefined();
 });

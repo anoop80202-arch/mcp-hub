@@ -14,10 +14,12 @@ export default function WhatsAppSetup(){
   const [consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const [now,setNow]=useState(Date.now());
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(timer);},[]);
   useEffect(()=>{
     if(!localDesktopMode)return;
     let active=true;let timer:ReturnType<typeof setTimeout>;
-    const poll=async()=>{const result=await apiGet(api);if(!active)return;if(result.success&&result.data){setState(result.data as State);setError(e=>e==='Unable to read local bridge status.'?'':e);}else setError('Unable to read local bridge status.');timer=setTimeout(poll,2000);};
+    const poll=async()=>{const result=await apiGet(api);if(!active)return;if(result.success&&result.data){setState(result.data as State);setError(e=>e==='Unable to read local bridge status.'?'':e);}else {setState(s=>({...s,qr:undefined,qrExpiresAt:undefined}));setError('Unable to read local bridge status.');}timer=setTimeout(poll,2000);};
     void poll();return()=>{active=false;clearTimeout(timer);};
   },[localDesktopMode]);
   const action=async(kind:'start'|'stop')=>{setBusy(true);setError('');try{const r=await apiPost(api+'/'+kind,kind==='start'?{consent:true}:undefined);if(!r.success)setError(r.message||'Request failed');else if(kind==='start')setState({phase:'checking',message:'Checking prerequisites…'});else setState({phase:'idle',message:'Bridge stopped.'});}finally{setBusy(false);}};
@@ -25,6 +27,8 @@ export default function WhatsAppSetup(){
     const r=await apiGet(api+'/config');if(!r.success||!r.data){setError(r.message||'Pairing required');return;}
     const result=await apiPost('/servers',{name:'whatsapp',config:r.data as ServerConfig});if(!result.success)setError(result.message||'Could not add server');else triggerRefresh();
   }finally{setBusy(false);}};
+  const qrVisible=state.phase==='pairing'&&!!state.qr&&!!state.qrExpiresAt&&now<state.qrExpiresAt;
+  const secondsLeft=Math.max(0,Math.ceil(((state.qrExpiresAt||0)-now)/1000));
   const installed=allServers.find(s=>s.name==='whatsapp');
   const running=['checking','downloading','building','preparing-python','pairing','paired','stopping'].includes(state.phase);
   if(!localDesktopMode)return <section className="hub-card p-4"><p>WhatsApp QR pairing is available in ELIX local desktop mode only.</p><Link to="/market?tab=local">Back to Third-party</Link></section>;
@@ -41,7 +45,20 @@ export default function WhatsAppSetup(){
     </div>
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">2. Link your phone</h3>
       <p className="text-sm">Open WhatsApp on your phone → Linked devices → Link a device. Scan the current code. A saved linked device can reconnect without a QR.</p>
-      {state.qr&&state.qrExpiresAt&&Date.now()<state.qrExpiresAt?<img className="block bg-white p-4 rounded-lg w-64 max-w-full" src={'data:image/png;base64,'+state.qr} alt="Live WhatsApp linked device QR code"/>:state.phase==='paired'?<p role="status">Bridge paired.</p>:<p className="elix-catalog-note">A real QR appears here only when the bridge requests pairing. No code is stored in browser storage or logs.</p>}
+      <div className="flex flex-col items-center gap-3 border border-[var(--hub-line)] rounded-lg p-4 text-center" aria-label="WhatsApp pairing QR">
+        {qrVisible ? <>
+          <img className="block bg-white p-4 rounded-lg w-72 max-w-full border border-gray-200" style={{imageRendering:'pixelated'}} src={'data:image/png;base64,'+state.qr} alt="Live WhatsApp linked device QR code"/>
+          <p className="font-medium text-sm" role="status">Scan this QR with your phone</p>
+          <p className="text-xs tabular-nums">Refreshes automatically · {secondsLeft}s remaining</p>
+        </> : state.phase==='paired' ? <><p className="font-medium text-sm" role="status">WhatsApp linked successfully</p><p className="text-sm">Your saved session is active. No QR is needed.</p></> : <>
+          <div className="w-56 max-w-full aspect-square flex flex-col justify-center items-center rounded-lg border border-dashed border-[var(--hub-line)] p-4" role="status">
+            <p className="font-medium text-sm">{state.phase==='pairing'?'Waiting for live QR…':running?'Preparing WhatsApp bridge…':state.phase==='missing'?'Prerequisites required':state.phase==='error'?'Pairing could not start':'QR code will appear here'}</p>
+            <p className="elix-catalog-note mt-2">{state.phase==='pairing'?'The bridge will supply the next valid code.':running?'No QR is available until the bridge starts.':state.phase==='missing'||state.phase==='error'?state.message:'Confirm consent and click Check and start pairing in step 1.'}</p>
+          </div>
+          {!running&&<button className="hub-btn primary" disabled={!consent||busy} onClick={()=>void action('start')}>{state.phase==='error'||state.phase==='missing'?'Retry pairing':'Start pairing'}</button>}
+        </>}
+      </div>
+      <p className="elix-catalog-note">Only live codes from the local bridge are displayed. Expired codes are hidden; pairing codes are not stored in browser storage or logs.</p>
     </div>
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">3. Enable MCP tools</h3>
       <p className="text-sm">After pairing, add the MCP server. Connection and tool discovery are reported by the existing server manager, separately from the bridge.</p>

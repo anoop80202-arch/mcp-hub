@@ -19,7 +19,7 @@ export function patchWhatsAppBridgeV1(source: string): string {
   return output;
 }
 
-export function patchWhatsAppBridge(source: string): string {
+export function patchWhatsAppBridgeV2(source: string): string {
   const legacy=patchWhatsAppBridgeV1(source);
   const replacements: [string,string][]=[
     ['"net/http"', '"net/http"\n\t"net"'],
@@ -46,4 +46,21 @@ export function patchWhatsAppBridge(source: string): string {
     output=output.replace(before,after);
   }
   return output;
+}
+
+/** V3 forwards the actual QR channel lifetime (60 seconds initially, then 20). */
+export function patchWhatsAppBridge(source: string): string {
+  const previous = patchWhatsAppBridgeV2(source);
+  const before = 'fmt.Println("ELIX_QR:" + base64.StdEncoding.EncodeToString(code.PNG()))';
+  if (previous.split(before).length !== 2) throw new Error('WhatsApp QR source does not match reviewed revision');
+  return previous.replace(before, 'fmt.Printf("ELIX_QR:%d:%s\\n", evt.Timeout.Milliseconds(), base64.StdEncoding.EncodeToString(code.PNG()))');
+}
+
+export function parseWhatsAppQR(line: string, now = Date.now()): {qr:string;qrExpiresAt:number}|undefined {
+  const match = /^ELIX_QR:(\d{1,6}):(iVBORw0KGgo[A-Za-z0-9+/]*={0,2})$/.exec(line.trim());
+  if (!match) return undefined;
+  const ttl = Number(match[1]);
+  const png = match[2];
+  if (ttl < 1000 || ttl > 120000 || png.length < 60 || png.length > 150000 || png.length % 4 !== 0) return undefined;
+  return {qr:png,qrExpiresAt:now+ttl};
 }
