@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"fmt"
 	"net/http"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	waProto "go.mau.fi/whatsmeow/binary/proto"
 	"go.mau.fi/whatsmeow/types"
+	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -33,6 +35,13 @@ type elixActionRequest struct {
 	DurationSeconds int64 `json:"duration_seconds"`
 	Enabled bool `json:"enabled"`
 	Phones []string `json:"phones"`
+	StatusText string `json:"status_text"`
+	Emoji string `json:"emoji"`
+	Presence string `json:"presence"`
+	Media string `json:"media"`
+	SettingName string `json:"setting_name"`
+	SettingValue string `json:"setting_value"`
+	PhotoPath string `json:"photo_path"`
 }
 
 func writeELIXJSON(w http.ResponseWriter, status int, payload any) {
@@ -168,6 +177,58 @@ func elixGroupSummary(info *types.GroupInfo) map[string]any {
 	}
 }
 
+
+func decodeELIXJPEG(encoded, photoPath string) ([]byte, error) {
+	var photo []byte
+	var err error
+	if strings.TrimSpace(photoPath) != "" {
+		info, statErr := os.Stat(photoPath)
+		if statErr != nil { return nil, fmt.Errorf("could not read the selected profile photo: %w", statErr) }
+		if !info.Mode().IsRegular() || info.Size() < 3 || info.Size() > 5<<20 {
+			return nil, fmt.Errorf("profile photo must be a regular JPEG file no larger than 5 MB")
+		}
+		photo, err = os.ReadFile(photoPath)
+	} else {
+		if encoded == "" || len(encoded) > 7<<20 {
+			return nil, fmt.Errorf("provide a JPEG file path or base64-encoded JPEG (maximum 5 MB)")
+		}
+		photo, err = base64.StdEncoding.DecodeString(encoded)
+	}
+	if err != nil || len(photo) < 3 || len(photo) > 5<<20 || photo[0] != 0xff || photo[1] != 0xd8 || photo[2] != 0xff {
+		return nil, fmt.Errorf("photo must be a valid JPEG image no larger than 5 MB")
+	}
+	return photo, nil
+}
+
+func validELIXPrivacySetting(name types.PrivacySettingType, value types.PrivacySetting) bool {
+	switch name {
+	case types.PrivacySettingTypeGroupAdd, types.PrivacySettingTypeLastSeen,
+		types.PrivacySettingTypeStatus, types.PrivacySettingTypeProfile:
+		return value == types.PrivacySettingAll || value == types.PrivacySettingContacts ||
+			value == types.PrivacySettingContactBlacklist || value == types.PrivacySettingNone
+	case types.PrivacySettingTypeReadReceipts:
+		return value == types.PrivacySettingAll || value == types.PrivacySettingNone
+	case types.PrivacySettingTypeOnline:
+		return value == types.PrivacySettingAll || value == types.PrivacySettingMatchLastSeen
+	case types.PrivacySettingTypeCallAdd:
+		return value == types.PrivacySettingAll || value == types.PrivacySettingKnown
+	default:
+		return false
+	}
+}
+
+func elixPrivacySummary(settings types.PrivacySettings) map[string]any {
+	return map[string]any{
+		"group_add": settings.GroupAdd,
+		"last_seen": settings.LastSeen,
+		"status": settings.Status,
+		"profile_photo": settings.Profile,
+		"read_receipts": settings.ReadReceipts,
+		"online": settings.Online,
+		"call_add": settings.CallAdd,
+	}
+}
+
 func executeELIXAction(ctx context.Context, client *whatsmeow.Client, req elixActionRequest) (any, error) {
 	if client == nil || !client.IsConnected() {
 		return nil, fmt.Errorf("WhatsApp bridge is not connected")
@@ -267,6 +328,122 @@ func executeELIXAction(ctx context.Context, client *whatsmeow.Client, req elixAc
 		if info == nil { return map[string]any{"available": false}, nil }
 		return map[string]any{"available": true, "url": info.URL, "id": info.ID, "type": info.Type}, nil
 
+
+	case "get_my_profile":
+		jid := client.Store.GetJID()
+		if jid.IsEmpty() { return nil, fmt.Errorf("the WhatsApp account is not paired") }
+		infos, err := client.GetUserInfo(ctx, []types.JID{jid})
+		if err != nil { return nil, err }
+		info, ok := infos[jid]
+		if !ok { return nil, fmt.Errorf("WhatsApp returned no profile information for the linked account") }
+		pictureURL := ""
+		if picture, pictureErr := client.GetProfilePictureInfo(ctx, jid, nil); pictureErr == nil && picture != nil {
+			pictureURL = picture.URL
+		}
+		return map[string]any{
+			"jid": jid.String(), "push_name": client.Store.PushName,
+			"about": info.Status, "profile_picture_id": info.PictureID,
+			"profile_picture_url": pictureURL,
+		}, nil
+
+	case "set_my_profile_picture":
+		photo, err := decodeELIXJPEG(req.PhotoBase64, req.PhotoPath)
+		if err != nil { return nil, err }
+		// An empty target omits the IQ target attribute and updates the account's own DP.
+		id, err := client.SetGroupPhoto(ctx, types.EmptyJID, photo)
+		if err != nil { return nil, err }
+		return map[string]any{"updated": true, "profile_picture_id": id}, nil
+
+	case "remove_my_profile_picture":
+		_, err := client.SetGroupPhoto(ctx, types.EmptyJID, nil)
+		if err != nil { return nil, err }
+		return map[string]any{"removed": true}, nil
+
+	case "update_my_about":
+		if utf8.RuneCountInString(req.StatusText) > 139 { return nil, fmt.Errorf("About text cannot exceed 139 characters") }
+		status := req.StatusText
+		input := types.SetStatusInput{Text: &status}
+		if req.Emoji != "" {
+			if utf8.RuneCountInString(req.Emoji) > 8 { return nil, fmt.Errorf("emoji value is too long") }
+			input.Emoji = &types.SetStatusEmoji{Content: req.Emoji}
+		}
+		if err := client.SetStatusMessage(ctx, input); err != nil { return nil, err }
+		return map[string]any{"updated": true, "about": status, "emoji": req.Emoji}, nil
+
+	case "post_text_status":
+		message := strings.TrimSpace(req.Message)
+		if message == "" || utf8.RuneCountInString(message) > 700 { return nil, fmt.Errorf("text status must contain 1 to 700 characters") }
+		response, err := client.SendMessage(ctx, types.StatusBroadcastJID, &waProto.Message{Conversation: proto.String(message)})
+		if err != nil { return nil, err }
+		return map[string]any{"posted": true, "message_id": response.ID}, nil
+
+	case "set_presence":
+		var state types.Presence
+		switch strings.ToLower(strings.TrimSpace(req.Presence)) {
+		case "online", "available":
+			state = types.PresenceAvailable
+		case "offline", "unavailable":
+			state = types.PresenceUnavailable
+		default:
+			return nil, fmt.Errorf("presence must be online or offline")
+		}
+		if err := client.SendPresence(ctx, state); err != nil { return nil, err }
+		return map[string]any{"updated": true, "presence": state}, nil
+
+	case "send_typing_indicator":
+		chat, err := parseELIXJID(req.ChatJID)
+		if err != nil { return nil, err }
+		state := types.ChatPresencePaused
+		if req.Enabled { state = types.ChatPresenceComposing }
+		media := types.ChatPresenceMediaText
+		switch strings.ToLower(strings.TrimSpace(req.Media)) {
+		case "", "text":
+		case "audio":
+			media = types.ChatPresenceMediaAudio
+		default:
+			return nil, fmt.Errorf("media must be text or audio")
+		}
+		if err := client.SendChatPresence(ctx, chat, state, media); err != nil { return nil, err }
+		return map[string]any{"updated": true, "typing": req.Enabled, "chat_jid": chat.String()}, nil
+
+	case "block_contact", "unblock_contact":
+		jid, err := parseELIXJID(req.JID)
+		if err != nil { return nil, err }
+		if jid.Server == types.GroupServer || jid.Server == types.BroadcastServer { return nil, fmt.Errorf("a direct WhatsApp contact is required") }
+		action := events.BlocklistChangeActionBlock
+		if req.Action == "unblock_contact" { action = events.BlocklistChangeActionUnblock }
+		_, err = client.UpdateBlocklist(ctx, jid, action, "")
+		if err != nil { return nil, err }
+		return map[string]any{"updated": true, "jid": jid.String(), "blocked": action == events.BlocklistChangeActionBlock}, nil
+
+	case "list_blocked_contacts":
+		blocklist, err := client.GetBlocklist(ctx, "")
+		if err != nil { return nil, err }
+		output := make([]map[string]any, 0)
+		if blocklist != nil {
+			for _, item := range blocklist.Items {
+				if item.Active {
+					jid := item.PN
+					if jid.IsEmpty() { jid = item.LID }
+					output = append(output, map[string]any{"jid": jid.String(), "lid": item.LID.String(), "phone_number": item.PN.String(), "blocked": true})
+				}
+			}
+		}
+		return output, nil
+
+	case "get_privacy_settings":
+		return elixPrivacySummary(client.GetPrivacySettings()), nil
+
+	case "set_privacy_setting":
+		name := types.PrivacySettingType(strings.ToLower(strings.TrimSpace(req.SettingName)))
+		value := types.PrivacySetting(strings.ToLower(strings.TrimSpace(req.SettingValue)))
+		if !validELIXPrivacySetting(name, value) {
+			return nil, fmt.Errorf("unsupported privacy setting or value; supported names: groupadd, last, status, profile, readreceipts, online, calladd")
+		}
+		settings, err := client.SetPrivacySetting(ctx, name, value)
+		if err != nil { return nil, err }
+		return map[string]any{"updated": true, "setting": name, "value": value, "settings": elixPrivacySummary(settings)}, nil
+
 	case "get_group_info":
 		jid, err := parseELIXGroupJID(req.JID)
 		if err != nil { return nil, err }
@@ -306,9 +483,8 @@ func executeELIXAction(ctx context.Context, client *whatsmeow.Client, req elixAc
 	case "update_group_photo":
 		jid, err := parseELIXGroupJID(req.JID)
 		if err != nil { return nil, err }
-		if req.PhotoBase64 == "" || len(req.PhotoBase64) > 7<<20 { return nil, fmt.Errorf("provide a JPEG photo encoded as base64 (maximum 5 MB)") }
-		photo, err := base64.StdEncoding.DecodeString(req.PhotoBase64)
-		if err != nil || len(photo) < 3 || len(photo) > 5<<20 || photo[0] != 0xff || photo[1] != 0xd8 || photo[2] != 0xff { return nil, fmt.Errorf("photo must be a valid JPEG image no larger than 5 MB") }
+		photo, err := decodeELIXJPEG(req.PhotoBase64, "")
+		if err != nil { return nil, err }
 		id, err := client.SetGroupPhoto(ctx, jid, photo)
 		if err != nil { return nil, err }
 		return map[string]any{"updated": true, "picture_id": id}, nil

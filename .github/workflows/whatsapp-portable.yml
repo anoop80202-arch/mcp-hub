@@ -13,7 +13,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: whatsapp-runtime-v4
+  group: whatsapp-runtime-v5
   cancel-in-progress: false
 jobs:
   package:
@@ -49,7 +49,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view whatsapp-runtime-v4 --repo "$env:GITHUB_REPOSITORY" 2>$null
+          gh release view whatsapp-runtime-v5 --repo "$env:GITHUB_REPOSITORY" 2>$null
           if ($LASTEXITCODE -eq 0) { Write-Host 'Release already exists; refusing to replace it.'; exit 0 }
-          gh release create whatsapp-runtime-v4 elix-whatsapp-windows-x64.zip --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "ELIX WhatsApp private runtime v4" --notes "Pinned updated Whatsmeow dependency, real unauthenticated QR smoke test, exactly 40 registered WhatsApp MCP tools, and private Python environment. No Windows system dependencies installed. Audio transcoding is not bundled." --prerelease
+          gh release create whatsapp-runtime-v5 elix-whatsapp-windows-x64.zip --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "ELIX WhatsApp private runtime v5" --notes "Pinned updated Whatsmeow dependency, real unauthenticated QR smoke test, exactly 52 registered WhatsApp MCP tools, and private Python environment. No Windows system dependencies installed. Audio transcoding is not bundled." --prerelease
           if ($LASTEXITCODE -ne 0) { throw 'Release publish failed' }

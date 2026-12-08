@@ -31,6 +31,10 @@ EXPECTED_TOOL_NAMES = (
     "join_group_via_invite", "leave_group", "set_group_announcement", "set_group_locked",
     "set_group_join_approval", "get_group_join_requests", "approve_group_join_request",
     "reject_group_join_request",
+    "get_my_profile", "set_my_profile_picture", "remove_my_profile_picture",
+    "update_my_about", "post_text_status", "set_presence", "send_typing_indicator",
+    "block_contact", "unblock_contact", "list_blocked_contacts",
+    "get_privacy_settings", "set_privacy_setting",
 )
 
 
@@ -41,7 +45,7 @@ def verify_tool_registration() -> int:
         raise RuntimeError("FastMCP tool registry is unavailable for verification")
     actual = set(registered)
     expected = set(EXPECTED_TOOL_NAMES)
-    if actual != expected or len(registered) != 40:
+    if actual != expected or len(registered) != 52:
         raise RuntimeError(
             f"WhatsApp tool registration mismatch: {len(registered)} registered; "
             f"missing={sorted(expected - actual)}; unexpected={sorted(actual - expected)}"
@@ -111,7 +115,7 @@ def get_message_context(message_id: str, before: int = 5, after: int = 5) -> Dic
 
 @mcp.tool()
 def send_message(recipient: str, message: str) -> Dict[str, Any]:
-    """Send a text message to a WhatsApp contact or group. Call only after user approval."""
+    """Send text to a contact or group; message text may include Unicode emoji. Call only after user approval."""
     success, status = whatsapp_send_message(recipient, message)
     return {"success": success, "message": status}
 
@@ -142,7 +146,7 @@ def download_media(message_id: str, chat_jid: str) -> Dict[str, Any]:
 @mcp.tool()
 def react_to_message(chat_jid: str, message_id: str, reaction: str,
                      sender_jid: Optional[str] = None) -> Dict[str, Any]:
-    """React to a message. For group chats provide sender_jid. Call only after user approval."""
+    """React with Unicode emoji such as 👍, ❤️, 😂 or 🙏. For group chats provide sender_jid. Call only after user approval."""
     return bridge_call("react_to_message", chat_jid=chat_jid, message_id=message_id,
         reaction=reaction, sender_jid=sender_jid or "")
 
@@ -309,6 +313,81 @@ def approve_group_join_request(jid: str, participants: List[str]) -> List[Dict[s
 def reject_group_join_request(jid: str, participants: List[str]) -> List[Dict[str, Any]]:
     """Reject pending group join requests. Call only after user approval."""
     return bridge_call("reject_group_join_request", jid=jid, participants=participants)
+
+
+
+@mcp.tool()
+def get_my_profile() -> Dict[str, Any]:
+    """Get the linked account's WhatsApp name, About text and own profile photo."""
+    return bridge_call("get_my_profile")
+
+
+@mcp.tool()
+def set_my_profile_picture(photo_path: Optional[str] = None,
+                           photo_base64: Optional[str] = None) -> Dict[str, Any]:
+    """Change your WhatsApp DP using a local JPEG path or base64-encoded JPEG (maximum 5 MB)."""
+    return bridge_call("set_my_profile_picture", photo_path=photo_path or "",
+                       photo_base64=photo_base64 or "")
+
+
+@mcp.tool()
+def remove_my_profile_picture() -> Dict[str, Any]:
+    """Remove your current WhatsApp profile photo. Call only after user approval."""
+    return bridge_call("remove_my_profile_picture")
+
+
+@mcp.tool()
+def update_my_about(status_text: str, emoji: Optional[str] = None) -> Dict[str, Any]:
+    """Update the About text and optional emoji on your WhatsApp profile."""
+    return bridge_call("update_my_about", status_text=status_text, emoji=emoji or "")
+
+
+@mcp.tool()
+def post_text_status(message: str) -> Dict[str, Any]:
+    """Post a text-only WhatsApp Status update visible according to account privacy settings."""
+    return bridge_call("post_text_status", message=message)
+
+
+@mcp.tool()
+def set_presence(presence: str) -> Dict[str, Any]:
+    """Set your WhatsApp presence to online or offline."""
+    return bridge_call("set_presence", presence=presence)
+
+
+@mcp.tool()
+def send_typing_indicator(chat_jid: str, enabled: bool = True, media: str = "text") -> Dict[str, Any]:
+    """Show or stop the typing indicator in a chat; media may be text or audio."""
+    return bridge_call("send_typing_indicator", chat_jid=chat_jid, enabled=enabled, media=media)
+
+
+@mcp.tool()
+def block_contact(jid: str) -> Dict[str, Any]:
+    """Block a WhatsApp contact. Call only after user approval."""
+    return bridge_call("block_contact", jid=jid)
+
+
+@mcp.tool()
+def unblock_contact(jid: str) -> Dict[str, Any]:
+    """Unblock a WhatsApp contact. Call only after user approval."""
+    return bridge_call("unblock_contact", jid=jid)
+
+
+@mcp.tool()
+def list_blocked_contacts() -> List[Dict[str, Any]]:
+    """List contacts currently blocked by the linked WhatsApp account."""
+    return bridge_call("list_blocked_contacts")
+
+
+@mcp.tool()
+def get_privacy_settings() -> Dict[str, Any]:
+    """Read the linked account's WhatsApp privacy settings."""
+    return bridge_call("get_privacy_settings")
+
+
+@mcp.tool()
+def set_privacy_setting(setting_name: str, setting_value: str) -> Dict[str, Any]:
+    """Change one WhatsApp privacy setting. Use supported setting names and values."""
+    return bridge_call("set_privacy_setting", setting_name=setting_name, setting_value=setting_value)
 
 
 if __name__ == "__main__":

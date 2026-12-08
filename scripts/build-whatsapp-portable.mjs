@@ -88,8 +88,8 @@ try{
   });
   console.log('Live WhatsApp handshake and valid QR generation verified without pairing an account.');
   const toolSmoke=execFileSync(path.join(relocated,'python','python.exe'),['-I',path.join(relocated,'whatsapp-mcp-server','elix_entry.py'),'--elix-smoke'],{cwd:root,encoding:'utf8',timeout:30000});
-  if(!toolSmoke.includes('ELIX_TOOL_COUNT:40'))throw Error('Portable MCP server did not register exactly 40 WhatsApp tools: '+toolSmoke.trim());
-  console.log('Portable Python MCP server registered exactly 40 tools.');
+  if(!toolSmoke.includes('ELIX_TOOL_COUNT:52'))throw Error('Portable MCP server did not register exactly 40 WhatsApp tools: '+toolSmoke.trim());
+  console.log('Portable Python MCP server registered exactly 52 tools.');
   fs.rmSync(output,{force:true});
   run('powershell.exe',['-NoProfile','-NonInteractive','-Command',"Compress-Archive -LiteralPath @('"+path.join(relocated,'python').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-mcp-server').replace(/'/g,"''")+"','"+path.join(relocated,'whatsapp-bridge').replace(/'/g,"''")+"','"+path.join(relocated,'UPSTREAM-LICENSE').replace(/'/g,"''")+"','"+path.join(relocated,'requirements.lock.txt').replace(/'/g,"''")+"','"+path.join(relocated,'bridge.go.mod').replace(/'/g,"''")+"','"+path.join(relocated,'bridge.go.sum').replace(/'/g,"''")+"') -DestinationPath '"+output.replace(/'/g,"''")+"' -CompressionLevel Optimal"]);
   console.log('Ready-to-run Windows package created; no WhatsApp account used in build.');
