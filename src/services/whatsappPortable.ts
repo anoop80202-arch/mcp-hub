@@ -3,10 +3,10 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import AdmZip from 'adm-zip';
 
-export const WHATSAPP_PORTABLE_TAG='whatsapp-runtime-v5';
+export const WHATSAPP_PORTABLE_TAG='whatsapp-runtime-v6';
 // Published after a successful native startup and live QR smoke test.
 // Update this pinned manifest only after verifying a new package release.
-const asset={size:44796753,digest:'sha256:6da90533512693eff7c2b0a0dc735de0af5683f739509ece3abf7f824519372d',url:'https://github.com/anoop80202-arch/mcp-hub/releases/download/whatsapp-runtime-v5/elix-whatsapp-windows-x64.zip'} as const;
+const asset={size:44803308,digest:'sha256:f10c584e02ad9a33fd7df58a4d4bf2fe29bf17f72f9a1f805599607f3fea6ab6',url:'https://github.com/anoop80202-arch/mcp-hub/releases/download/whatsapp-runtime-v6/elix-whatsapp-windows-x64.zip'} as const;
 const limit=180*1024*1024;
 
 export async function preparePortableWhatsApp(root:string,signal:AbortSignal,progress:(message:string)=>void){

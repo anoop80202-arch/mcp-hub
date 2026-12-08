@@ -32,7 +32,7 @@ export function classifyChanges(paths) {
 
 export function isWhatsAppRuntimeReady(data) {
   return data?.runtimeMode === 'portable-windows-v1' &&
-    data?.runtimePackage === 'whatsapp-runtime-v5';
+    data?.runtimePackage === 'whatsapp-runtime-v6';
 }
 
 function log(message) {
@@ -141,7 +141,7 @@ async function checkAppHealth() {
     const integrationBody=await integration.json();
     if(!integration.ok||!isWhatsAppRuntimeReady(integrationBody.data)){
       const found=integrationBody.data?.runtimePackage||'unknown';
-      status('Backend version mismatch: expected whatsapp-runtime-v5, found '+found+'.');
+      status('Backend version mismatch: expected whatsapp-runtime-v6, found '+found+'.');
       throw new Error('Backend version mismatch');
     }
     if (!lastHealthy) log('Backend ready: verified login-free public configuration and portable WhatsApp API.');

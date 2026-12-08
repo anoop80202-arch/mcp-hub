@@ -7,7 +7,7 @@ import {apiGet,apiPost,apiPut} from '@/utils/fetchInterceptor';
 import type {ServerConfig} from '@/types';
 type State={phase:string;message:string;missing?:string[];qr?:string;qrExpiresAt?:number;runtimeMode?:string;runtimePackage?:string;diagnostics?:string[]};
 const api='/integrations/whatsapp';
-const REQUIRED_WINDOWS_RUNTIME='whatsapp-runtime-v5';
+const REQUIRED_WINDOWS_RUNTIME='whatsapp-runtime-v6';
 export default function WhatsAppSetup(){
   const {localDesktopMode}=useAuth();
   const {allServers,triggerRefresh}=useServerContext();
