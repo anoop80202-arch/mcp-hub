@@ -104,6 +104,6 @@ export function patchCurrentWhatsAppBridge(source:string):string{
   }
   const start = 'if !startRESTServer(client, messageStore, 8080) { client.Disconnect(); return }';
   if (output.split(start).length !== 2) throw new Error('WhatsApp bridge startup marker missing for ELIX MCP handlers');
-  output = output.replace(start, 'registerELIXMCPHandlers(client)\n\t' + start);
+  output = output.replace(start, 'registerELIXMCPHandlers(client, messageStore)\n\t' + start);
   return output;
 }

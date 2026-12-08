@@ -50,7 +50,7 @@ func writeELIXJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-func registerELIXMCPHandlers(client *whatsmeow.Client) {
+func registerELIXMCPHandlers(client *whatsmeow.Client, messageStore *MessageStore) {
 	http.HandleFunc("/api/elix", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeELIXJSON(w, http.StatusMethodNotAllowed, map[string]any{"success": false, "error": "POST required"})
@@ -64,7 +64,7 @@ func registerELIXMCPHandlers(client *whatsmeow.Client) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		defer cancel()
-		result, err := executeELIXAction(ctx, client, req)
+		result, err := executeELIXAction(ctx, client, messageStore, req)
 		if err != nil {
 			writeELIXJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
 			return
@@ -200,6 +200,33 @@ func decodeELIXJPEG(encoded, photoPath string) ([]byte, error) {
 	return photo, nil
 }
 
+
+func storeELIXOutgoingText(store *MessageStore, id, chatJID, sender, content string, sentAt time.Time) error {
+	if store == nil {
+		return fmt.Errorf("local WhatsApp message store is unavailable")
+	}
+	tx, err := store.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Preserve an existing friendly chat name while advancing its latest-message time.
+	_, err = tx.Exec(`INSERT INTO chats (jid, name, last_message_time) VALUES (?, ?, ?)
+		ON CONFLICT(jid) DO UPDATE SET last_message_time=excluded.last_message_time`,
+		chatJID, chatJID, sentAt)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT OR REPLACE INTO messages
+		(id, chat_jid, sender, content, timestamp, is_from_me, media_type, filename, url, media_key, file_sha256, file_enc_sha256, file_length)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, chatJID, sender, content, sentAt, true, "", "", "", nil, nil, nil, 0)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func validELIXPrivacySetting(name types.PrivacySettingType, value types.PrivacySetting) bool {
 	switch name {
 	case types.PrivacySettingTypeGroupAdd, types.PrivacySettingTypeLastSeen,
@@ -229,11 +256,42 @@ func elixPrivacySummary(settings types.PrivacySettings) map[string]any {
 	}
 }
 
-func executeELIXAction(ctx context.Context, client *whatsmeow.Client, req elixActionRequest) (any, error) {
+func executeELIXAction(ctx context.Context, client *whatsmeow.Client, messageStore *MessageStore, req elixActionRequest) (any, error) {
 	if client == nil || !client.IsConnected() {
 		return nil, fmt.Errorf("WhatsApp bridge is not connected")
 	}
 	switch req.Action {
+	case "send_message":
+		chat, err := parseELIXJID(req.ChatJID)
+		if err != nil { return nil, err }
+		if strings.TrimSpace(req.Message) == "" || utf8.RuneCountInString(req.Message) > 4000 {
+			return nil, fmt.Errorf("message must contain 1 to 4000 characters")
+		}
+		senderJID := client.Store.GetJID()
+		if senderJID.IsEmpty() { return nil, fmt.Errorf("the linked WhatsApp account has no sender JID") }
+		response, err := client.SendMessage(ctx, chat, &waProto.Message{Conversation: proto.String(req.Message)})
+		if err != nil { return nil, err }
+		if response.ID == "" { return nil, fmt.Errorf("WhatsApp accepted the send but did not return a message ID") }
+		sentAt := time.Now()
+		storedLocally := false
+		storageWarning := ""
+		if err := storeELIXOutgoingText(messageStore, string(response.ID), chat.String(), senderJID.User, req.Message, sentAt); err != nil {
+			// Do not report a failed send after WhatsApp has already accepted it:
+			// return the ID so the user can still act on the sent message.
+			storageWarning = "Message was sent, but local history could not be updated."
+		} else {
+			storedLocally = true
+		}
+		result := map[string]any{
+			"sent": true,
+			"message_id": string(response.ID),
+			"chat_jid": chat.String(),
+			"sender_jid": senderJID.String(),
+			"stored_locally": storedLocally,
+		}
+		if storageWarning != "" { result["storage_warning"] = storageWarning }
+		return result, nil
+
 	case "react_to_message":
 		chat, err := parseELIXJID(req.ChatJID)
 		if err != nil { return nil, err }

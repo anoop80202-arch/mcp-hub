@@ -115,9 +115,21 @@ def get_message_context(message_id: str, before: int = 5, after: int = 5) -> Dic
 
 @mcp.tool()
 def send_message(recipient: str, message: str) -> Dict[str, Any]:
-    """Send text to a contact or group; message text may include Unicode emoji. Call only after user approval."""
-    success, status = whatsapp_send_message(recipient, message)
-    return {"success": success, "message": status}
+    """Send text to a contact or group; message text may include Unicode emoji. Returns message_id, chat_jid and sender_jid for follow-up reactions. Call only after user approval."""
+    result = bridge_call("send_message", chat_jid=recipient, message=message)
+    if not isinstance(result, dict) or not result.get("message_id"):
+        raise RuntimeError("WhatsApp sent the message but did not return a usable message ID")
+    response = {
+        "success": True,
+        "message": f"Message sent to {result['chat_jid']}",
+        "message_id": result["message_id"],
+        "chat_jid": result["chat_jid"],
+        "sender_jid": result["sender_jid"],
+        "stored_locally": bool(result.get("stored_locally", False)),
+    }
+    if result.get("storage_warning"):
+        response["storage_warning"] = result["storage_warning"]
+    return response
 
 
 @mcp.tool()
@@ -146,7 +158,7 @@ def download_media(message_id: str, chat_jid: str) -> Dict[str, Any]:
 @mcp.tool()
 def react_to_message(chat_jid: str, message_id: str, reaction: str,
                      sender_jid: Optional[str] = None) -> Dict[str, Any]:
-    """React with Unicode emoji such as 👍, ❤️, 😂 or 🙏. For group chats provide sender_jid. Call only after user approval."""
+    """React with Unicode emoji such as 👍, ❤️, 😂 or 🙏. For a message sent by this account, pass sender_jid returned by send_message; for group messages provide sender_jid. Call only after user approval."""
     return bridge_call("react_to_message", chat_jid=chat_jid, message_id=message_id,
         reaction=reaction, sender_jid=sender_jid or "")
 
