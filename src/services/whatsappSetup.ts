@@ -13,7 +13,7 @@ type Phase = 'idle'|'checking'|'missing'|'installing-prerequisites'|'downloading
 interface SetupState { phase:Phase; message:string; missing?:string[]; qr?:string; qrExpiresAt?:number }
 let diagnostics:string[]=[];
 let startupFailure:string|undefined;
-function record(message:string){if(diagnostics.at(-1)!==message)diagnostics=[...diagnostics.slice(-39),message];}
+function record(message:string){if(diagnostics[diagnostics.length-1]!==message)diagnostics=[...diagnostics.slice(-39),message];}
 let state:SetupState={phase:'idle',message:'Connect your own WhatsApp account using a local community bridge.'};
 let bridge:ChildProcess|undefined;
 let job:Promise<void>|undefined;
