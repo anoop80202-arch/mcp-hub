@@ -27,7 +27,7 @@ try{
   const bridge=path.join(bundle,'whatsapp-bridge');
   const server=path.join(bundle,'whatsapp-mcp-server');
   fs.mkdirSync(bridge,{recursive:true});fs.mkdirSync(server,{recursive:true});
-  run('go',['build','-trimpath','-ldflags','-linkmode external -extldflags "-static"','-o',path.join(bridge,'elix-whatsapp-bridge.exe'),'main.go'],goDir,{...process.env,CGO_ENABLED:'1'});
+  run('go',['build','-trimpath','-ldflags','-linkmode external -extldflags "-static"','-o',path.join(bridge,'elix-whatsapp-bridge.exe'),'.'],goDir,{...process.env,CGO_ENABLED:'1'});
   const pythonEnv={...process.env,UV_PYTHON_INSTALL_DIR:path.join(root,'python-download'),UV_PYTHON_PREFERENCE:'only-managed'};
   run('uv',['python','install','3.12'],root,pythonEnv);
   const python=execFileSync('uv',['python','find','3.12'],{cwd:root,env:pythonEnv,encoding:'utf8'}).trim();
