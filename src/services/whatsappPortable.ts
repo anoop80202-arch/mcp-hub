@@ -4,8 +4,9 @@ import {createHash} from 'node:crypto';
 import AdmZip from 'adm-zip';
 
 export const WHATSAPP_PORTABLE_TAG='whatsapp-runtime-v3';
-const repo='https://api.github.com/repos/anoop80202-arch/mcp-hub';
-const filename='elix-whatsapp-windows-x64.zip';
+// Published after a successful native startup and live QR smoke test.
+// Update this pinned manifest only after verifying a new package release.
+const asset={size:44688943,digest:'sha256:eb297ac2fe507a651a36f6019f1fef492a08c18bb9058f30ad45089362b4a066',url:'https://github.com/anoop80202-arch/mcp-hub/releases/download/whatsapp-runtime-v3/elix-whatsapp-windows-x64.zip'} as const;
 const limit=180*1024*1024;
 
 export async function preparePortableWhatsApp(root:string,signal:AbortSignal,progress:(message:string)=>void){
@@ -19,18 +20,12 @@ export async function preparePortableWhatsApp(root:string,signal:AbortSignal,pro
     return {bridge,python,entry};
   }
   if(await exists(destination))throw new Error('An incomplete WhatsApp runtime folder exists. Preserve the session and contact ELIX support.');
-  progress('Checking the ready-to-run WhatsApp package. No system tools will be installed.');
+  progress('Preparing the verified WhatsApp runtime package. No system tools will be installed.');
   const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(300000)]);
-  const res=await fetch(repo+'/releases/tags/'+WHATSAPP_PORTABLE_TAG,{signal:requestSignal,headers:{'User-Agent':'ELIX-MCP-Hub','Accept':'application/vnd.github+json'}});
-  if(res.status===404)throw new Error('The ready-to-run WhatsApp package is not published yet. Please retry once its build succeeds. No developer tools are required.');
-  if(!res.ok)throw new Error('Could not check the WhatsApp package (HTTP '+res.status+').');
-  const release=await res.json() as {tag_name?:string;draft?:boolean;assets?:{name:string;size:number;digest?:string;browser_download_url:string}[]};
-  const asset=release.assets?.find(x=>x.name===filename);
-  const expectedUrl='https://github.com/anoop80202-arch/mcp-hub/releases/download/'+WHATSAPP_PORTABLE_TAG+'/'+filename;
-  if(release.tag_name!==WHATSAPP_PORTABLE_TAG||release.draft||!asset||asset.browser_download_url!==expectedUrl||!/^sha256:[0-9a-f]{64}$/.test(asset.digest||'')||!Number.isSafeInteger(asset.size)||asset.size<1||asset.size>limit)throw new Error('The published WhatsApp package or its integrity metadata is unavailable.');
+  if(asset.size<1||asset.size>limit)throw new Error('Invalid pinned WhatsApp package size.');
   progress('Downloading the private WhatsApp runtime ('+Math.ceil(asset.size/1024/1024)+' MB).');
-  const download=await fetch(expectedUrl,{signal:requestSignal});
-  if(!download.ok||!download.body)throw new Error('WhatsApp package download failed.');
+  const download=await fetch(asset.url,{signal:requestSignal,cache:'no-store'});
+  if(!download.ok||!download.body)throw new Error('Could not download the published WhatsApp runtime (HTTP '+download.status+'). Retry or check access to GitHub release downloads.');
   const reader=download.body.getReader();
   const chunks:Buffer[]=[];let bytes=0;const hash=createHash('sha256');
   try{
@@ -53,7 +48,7 @@ export async function preparePortableWhatsApp(root:string,signal:AbortSignal,pro
     zip.extractAllTo(tmp,false);
     for(const file of ['whatsapp-bridge/elix-whatsapp-bridge.exe','python/python.exe','whatsapp-mcp-server/elix_entry.py'])await fs.access(path.join(tmp,file));
     signal.throwIfAborted();
-    await fs.writeFile(path.join(tmp,'.elix-ready'),asset.digest!);
+    await fs.writeFile(path.join(tmp,'.elix-ready'),asset.digest);
     await fs.rename(tmp,destination);
   }finally{await fs.rm(tmp,{recursive:true,force:true});}
   return {bridge,python,entry};
