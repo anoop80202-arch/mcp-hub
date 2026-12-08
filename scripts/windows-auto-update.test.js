@@ -22,11 +22,11 @@ test('updater and configuration changes restart; docs do not', () => {
 test('Windows updater requires the pinned WhatsApp runtime, not just the API mode', () => {
   assert.equal(isWhatsAppRuntimeReady({
     runtimeMode: 'portable-windows-v1',
-    runtimePackage: 'whatsapp-runtime-v4',
+    runtimePackage: 'whatsapp-runtime-v5',
   }), true);
   assert.equal(isWhatsAppRuntimeReady({
     runtimeMode: 'portable-windows-v1',
-    runtimePackage: 'whatsapp-runtime-v3',
+    runtimePackage: 'whatsapp-runtime-v4',
   }), false);
   assert.equal(isWhatsAppRuntimeReady({
     runtimeMode: 'portable-windows-v1',

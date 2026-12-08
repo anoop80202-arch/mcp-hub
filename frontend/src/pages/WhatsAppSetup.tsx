@@ -7,7 +7,7 @@ import {apiGet,apiPost,apiPut} from '@/utils/fetchInterceptor';
 import type {ServerConfig} from '@/types';
 type State={phase:string;message:string;missing?:string[];qr?:string;qrExpiresAt?:number;runtimeMode?:string;runtimePackage?:string;diagnostics?:string[]};
 const api='/integrations/whatsapp';
-const REQUIRED_WINDOWS_RUNTIME='whatsapp-runtime-v4';
+const REQUIRED_WINDOWS_RUNTIME='whatsapp-runtime-v5';
 export default function WhatsAppSetup(){
   const {localDesktopMode}=useAuth();
   const {allServers,triggerRefresh}=useServerContext();
@@ -39,7 +39,7 @@ export default function WhatsAppSetup(){
   const runtimeOutdated=backendChecked&&state.runtimeMode==='portable-windows-v1'&&state.runtimePackage!==REQUIRED_WINDOWS_RUNTIME;
   const staleBackend=backendChecked&&(!state.runtimeMode||runtimeOutdated);
   const backendWarning=runtimeOutdated
-    ? `ELIX is still running ${state.runtimePackage||'an older WhatsApp runtime'}. Close the old ELIX terminal and reopen Start ELIX Connect.cmd to apply runtime v4. Your linked-device session is preserved; do not pair again.`
+    ? `ELIX is still running ${state.runtimePackage||'an older WhatsApp runtime'}. Close the old ELIX terminal and reopen Start ELIX Connect.cmd to apply runtime v5. Your linked-device session is preserved; do not pair again.`
     : 'The backend is older than this page. ELIX must restart its backend before setup can proceed. No developer tools are needed.';
   const running=['checking','installing-prerequisites','downloading','building','preparing-python','pairing','paired','stopping'].includes(state.phase);
   if(!localDesktopMode)return <section className="hub-card p-4"><p>WhatsApp QR pairing is available in ELIX local desktop mode only.</p><Link to="/market?tab=local">Back to Third-party</Link></section>;
@@ -76,7 +76,7 @@ export default function WhatsAppSetup(){
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">3. Enable MCP tools</h3>
       <p className="text-sm">After pairing, add the MCP server. Connection and tool discovery are reported by the existing server manager, separately from the bridge.</p>
       {installed&&<p role="status">Server configured · {installed.status}. <Link to="/servers" className="underline">Open server manager</Link></p>}
-      <button className="hub-btn primary" disabled={state.phase!=='paired'||busy||staleBackend} onClick={()=>void add()}>{runtimeOutdated?'Waiting for ELIX runtime v4…':installed?'Update WhatsApp MCP server':'Add WhatsApp MCP server'}</button>
+      <button className="hub-btn primary" disabled={state.phase!=='paired'||busy||staleBackend} onClick={()=>void add()}>{runtimeOutdated?'Waiting for ELIX runtime v5…':installed?'Update WhatsApp MCP server':'Add WhatsApp MCP server'}</button>
       <p className="elix-catalog-note">If the app or bridge restarts, reopen this setup and start it again; the local session is retained. To revoke account access, unlink the device on your phone. No session files are deleted automatically.</p>
     </div>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
