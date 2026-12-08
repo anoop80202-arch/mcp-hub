@@ -3,7 +3,7 @@ import {Link} from 'react-router-dom';
 import AppIcon from '@/components/AppIcon';
 import {useAuth} from '@/contexts/AuthContext';
 import {useServerContext} from '@/contexts/ServerContext';
-import {apiGet,apiPost} from '@/utils/fetchInterceptor';
+import {apiGet,apiPost,apiPut} from '@/utils/fetchInterceptor';
 import type {ServerConfig} from '@/types';
 type State={phase:string;message:string;missing?:string[];qr?:string;qrExpiresAt?:number;runtimeMode?:string;runtimePackage?:string;diagnostics?:string[]};
 const api='/integrations/whatsapp';
@@ -26,7 +26,11 @@ export default function WhatsAppSetup(){
   const action=async(kind:'start'|'stop')=>{setBusy(true);setError('');try{const r=await apiPost(api+'/'+kind,kind==='start'?{consent:true}:undefined);if(!r.success)setError(r.message||'Request failed');else if(kind==='start')setState(s=>({...s,phase:'checking',message:'Preparing WhatsApp…',diagnostics:[],qr:undefined,qrExpiresAt:undefined}));else setState(s=>({...s,phase:'idle',message:'Bridge stopped.',qr:undefined,qrExpiresAt:undefined}));}finally{setBusy(false);}};
   const add=async()=>{setBusy(true);setError('');try{
     const r=await apiGet(api+'/config');if(!r.success||!r.data){setError(r.message||'Pairing required');return;}
-    const result=await apiPost('/servers',{name:'whatsapp',config:r.data as ServerConfig});if(!result.success)setError(result.message||'Could not add server');else triggerRefresh();
+    const existing=allServers.find(s=>s.name==='whatsapp');
+    const result=existing
+      ? await apiPut('/servers/'+encodeURIComponent(existing.name),{config:r.data as ServerConfig})
+      : await apiPost('/servers',{name:'whatsapp',config:r.data as ServerConfig});
+    if(!result.success)setError(result.message||(existing?'Could not update server':'Could not add server'));else triggerRefresh();
   }finally{setBusy(false);}};
   const qrVisible=state.phase==='pairing'&&!!state.qr&&!!state.qrExpiresAt&&now<state.qrExpiresAt;
   const secondsLeft=Math.max(0,Math.ceil(((state.qrExpiresAt||0)-now)/1000));
@@ -66,7 +70,8 @@ export default function WhatsAppSetup(){
     </div>
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">3. Enable MCP tools</h3>
       <p className="text-sm">After pairing, add the MCP server. Connection and tool discovery are reported by the existing server manager, separately from the bridge.</p>
-      {installed?<p role="status">Server configured · {installed.status}. <Link to="/servers" className="underline">Open server manager</Link></p>:<button className="hub-btn primary" disabled={state.phase!=='paired'||busy||staleBackend} onClick={()=>void add()}>Add WhatsApp MCP server</button>}
+      {installed&&<p role="status">Server configured · {installed.status}. <Link to="/servers" className="underline">Open server manager</Link></p>}
+      <button className="hub-btn primary" disabled={state.phase!=='paired'||busy||staleBackend} onClick={()=>void add()}>{installed?'Update WhatsApp MCP server':'Add WhatsApp MCP server'}</button>
       <p className="elix-catalog-note">If the app or bridge restarts, reopen this setup and start it again; the local session is retained. To revoke account access, unlink the device on your phone. No session files are deleted automatically.</p>
     </div>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
