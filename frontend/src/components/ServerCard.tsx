@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
 import { formatTokens } from '@/utils/contextCost';
+import { backgroundCliResult } from '@/utils/backgroundCliResult';
 import { ServerStatusDot } from '@/components/ui/StatusDot';
 import ToolCard from '@/components/ui/ToolCard';
 import PromptCard from '@/components/ui/PromptCard';
@@ -732,7 +733,7 @@ const ServerCard = ({
               <ServerStatusDot
                 status={server.status}
                 enabled={server.enabled}
-                startOnDemand={server.config?.startOnDemand === true}
+                startOnDemand={server.config?.startOnDemand === true && !server.error}
                 onAuthClick={handleOAuth}
                 className="hub-server-card-status"
               />
@@ -952,6 +953,13 @@ const ServerCard = ({
                 >
                   {server.config.description}
                 </p>
+              </section>
+            )}
+            {isStdioServer && (
+              <section className="mb-3 rounded-lg border border-[var(--hub-line-2)] p-3" aria-label="Background CLI result">
+                <div className="flex items-center justify-between gap-2"><h3 className="text-[12px] font-medium">Background execution</h3><span className="text-[12px]" role="status">{backgroundCliResult(server).title}</span></div>
+                <p className="text-[12px] mt-1" style={{color:'var(--hub-ink-2)'}}>{backgroundCliResult(server).detail}</p>
+                <p className="text-[11px] mt-1" style={{color:'var(--hub-ink-3)'}}>Managed by ELIX · No separate terminal required</p>
               </section>
             )}
             {isStdioServer && canManage && (

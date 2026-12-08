@@ -167,7 +167,10 @@ const LegacyMarket: React.FC = () => {
       const success = await installLocalServer(server, config);
       if (!success) return false;
       triggerRefresh();
-      showToast(t('market.installSuccess', { serverName: server.display_name }), 'success');
+      if(config.command&&(!config.type||config.type==='stdio')){
+        showToast('Integration added. ELIX will report its background connection result in Servers.','info');
+        navigate('/servers');
+      }else showToast(t('market.installSuccess', { serverName: server.display_name }), 'success');
       return true;
     } finally {
       setInstalling(false);
@@ -186,7 +189,10 @@ const LegacyMarket: React.FC = () => {
         return false;
       }
       setInstalledRegistryServers((prev) => new Set(prev).add(server.name));
-      showToast(t('registry.installSuccess', { name: server.title || server.name }), 'success');
+      if(config.command&&(!config.type||config.type==='stdio')){
+        showToast('Integration added. ELIX will report its background connection result in Servers.','info');
+        navigate('/servers');
+      }else showToast(t('registry.installSuccess', { name: server.title || server.name }), 'success');
       triggerRefresh();
       return true;
     } catch (error) {
