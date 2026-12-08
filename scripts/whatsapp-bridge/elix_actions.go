@@ -432,7 +432,7 @@ func executeELIXAction(ctx context.Context, client *whatsmeow.Client, req elixAc
 		return output, nil
 
 	case "get_privacy_settings":
-		return elixPrivacySummary(client.GetPrivacySettings()), nil
+		return elixPrivacySummary(client.GetPrivacySettings(ctx)), nil
 
 	case "set_privacy_setting":
 		name := types.PrivacySettingType(strings.ToLower(strings.TrimSpace(req.SettingName)))
