@@ -5,6 +5,7 @@ import net from 'node:net';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { getSettingsPath } from '../config/index.js';
+import { preparePortableWhatsApp } from './whatsappPortable.js';
 import { WHATSAPP_REVISION, WHATSAPP_REPOSITORY, patchWhatsAppBridge, patchWhatsAppBridgeV1, patchWhatsAppBridgeV2, parseWhatsAppQR } from './whatsappBridgePatch.js';
 
 type Phase = 'idle'|'checking'|'missing'|'installing-prerequisites'|'downloading'|'building'|'preparing-python'|'pairing'|'paired'|'stopping'|'error';
@@ -15,7 +16,8 @@ let job:Promise<void>|undefined;
 let abort:AbortController|undefined;
 let pairingTimer:ReturnType<typeof setTimeout>|undefined;
 let ownedCheckout:string|undefined;
-let uvCommand='uv';
+let mcpCommand:string|undefined;
+let mcpArgs:string[]=[];
 const working = () => path.join(path.dirname(getSettingsPath()),'integrations');
 const checkout = () => path.join(working(),'whatsapp');
 const port=8080;
@@ -62,11 +64,11 @@ function portOpen():Promise<boolean>{
 function clearPairingTimer(){if(pairingTimer) clearTimeout(pairingTimer);pairingTimer=undefined;}
 export function getWhatsAppSetupState(){
   if(state.qrExpiresAt && Date.now()>=state.qrExpiresAt) return {...state,qr:undefined,qrExpiresAt:undefined,message:'Waiting for a fresh pairing code. If none appears, stop and retry.'};
-  return {...state,canInstallPrerequisites:process.platform==='win32'&&process.arch==='x64'};
+  return {...state};
 }
 export function getWhatsAppConfig(){
-  if(state.phase!=='paired'||!bridge||!ownedCheckout) return undefined;
-  return {type:'stdio' as const,command:uvCommand,args:['--directory',path.join(ownedCheckout,'whatsapp-mcp-server'),'run','--no-sync','main.py'],description:'WhatsApp community integration — local paired bridge',repositoryUrl:WHATSAPP_REPOSITORY};
+  if(state.phase!=='paired'||!bridge||!ownedCheckout||!mcpCommand) return undefined;
+  return {type:'stdio' as const,command:mcpCommand,args:mcpArgs,description:'WhatsApp community integration — local paired bridge',repositoryUrl:WHATSAPP_REPOSITORY};
 }
 const prerequisites=[['git',['--version'],'Git'],['go',['version'],'Go 1.24.1+'],['uv',['--version'],'UV'],['gcc',['--version'],'C compiler (Windows: MSYS2 UCRT64 GCC)']] as const;
 async function missingPrerequisites(root:string,env:NodeJS.ProcessEnv,signal:AbortSignal){
@@ -82,48 +84,24 @@ async function missingPrerequisites(root:string,env:NodeJS.ProcessEnv,signal:Abo
   }
   return missing;
 }
-async function installWindowsPrerequisites(missing:string[],root:string,signal:AbortSignal){
-  if(process.platform!=='win32'||process.arch!=='x64')throw new Error('Automatic prerequisite installation is available on x64 Windows only. Use the official installation links on other platforms.');
+async function prepare(signal:AbortSignal){
   const env=safeEnv();
-  await run('winget.exe',['--version'],root,env,signal);
-  const install=async(id:string,label:string,extra:string[]=[])=>{
-    publish('installing-prerequisites','Installing '+label+' with Windows Package Manager. Approve the Windows permission dialog if prompted.');
-    await run('winget.exe',['install','--id',id,'--exact','--source','winget','--accept-package-agreements','--accept-source-agreements','--disable-interactivity',...extra],root,safeEnv(),signal,900000);
-  };
-  if(missing.includes('Git'))await install('Git.Git','Git');
-  if(missing.includes('Go 1.24.1+'))await install('GoLang.Go','Go');
-  if(missing.includes('UV'))await install('astral-sh.uv','UV');
-  if(missing.includes('C compiler (Windows: MSYS2 UCRT64 GCC)')){
-    const bash='C:\\msys64\\usr\\bin\\bash.exe';
-    if(!existsSync(bash))await install('MSYS2.MSYS2','MSYS2',['--location','C:\\msys64']);
-    if(!existsSync(bash))throw new Error('MSYS2 was not found at C:\\msys64. Install it at that location or configure GCC manually.');
-    publish('installing-prerequisites','Updating MSYS2 packages before installing UCRT64 GCC.');
-    const msysEnv={...safeEnv(),MSYSTEM:'UCRT64',CHERE_INVOKING:'1'};
-    // MSYS2 requires a second update in a new shell when core packages change.
-    await run(bash,['-lc','pacman -Syu --noconfirm'],root,msysEnv,signal,900000);
-    await run(bash,['-lc','pacman -Syu --noconfirm'],root,msysEnv,signal,900000);
-    publish('installing-prerequisites','Installing UCRT64 GCC.');
-    await run(bash,['-lc','pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcc'],root,msysEnv,signal,900000);
-  }
-}
-async function prepare(signal:AbortSignal,installMissing=false){
-  let env=safeEnv();
   const root=working();
   const dir=checkout();
   await fs.mkdir(root,{recursive:true});
-  publish('checking','Checking Git, Go, UV and the C compiler.');
-  let missing=await missingPrerequisites(root,env,signal);
-  if(missing.length&&installMissing){
-    try{await installWindowsPrerequisites(missing,root,signal);}
-    catch(error){
-      if(signal.aborted)throw error;
-      publish('missing','Automatic installation could not finish. '+(error instanceof Error?error.message:'Check the installer.')+' You may retry or use the official links.',{missing:await missingPrerequisites(root,safeEnv(),signal)});
-      return;
-    }
-    env=safeEnv();
-    missing=await missingPrerequisites(root,env,signal);
-  }
-  if(missing.length){publish('missing','Install the listed prerequisites, then retry.',{missing});return;}
+  let binary:string;
+  const bridgeDir=path.join(dir,'whatsapp-bridge');
+  if(await portOpen()) throw new Error('Port 8080 is already in use. Stop the other bridge or service before retrying. ELIX will not kill it.');
+  if(process.platform==='win32'){
+    const runtime=await preparePortableWhatsApp(root,signal,message=>publish('downloading',message));
+    await fs.mkdir(bridgeDir,{recursive:true});
+    binary=runtime.bridge;
+    mcpCommand=runtime.python;
+    mcpArgs=['-I',runtime.entry];
+  }else{
+  publish('checking','Checking local build tools for this platform.');
+  const missing=await missingPrerequisites(root,env,signal);
+  if(missing.length){publish('missing','A portable package is not available for this platform. Developer build prerequisites are listed below.',{missing});return;}
   if(await portOpen()) throw new Error('Port 8080 is already in use. Stop the other bridge or service before retrying. ELIX will not kill it.');
   if(!existsSync(dir)){
     publish('downloading','Downloading the reviewed community source revision.');
@@ -135,7 +113,6 @@ async function prepare(signal:AbortSignal,installMissing=false){
     }finally{await fs.rm(temp,{recursive:true,force:true});}
   }
   if(await run('git',['rev-parse','HEAD'],dir,env,signal)!==WHATSAPP_REVISION) throw new Error('Existing WhatsApp checkout is not the reviewed revision. Preserve your session and review the checkout before retrying.');
-  const bridgeDir=path.join(dir,'whatsapp-bridge');
   const upstream=await run('git',['show','HEAD:whatsapp-bridge/main.go'],dir,env,signal);
   const patched=patchWhatsAppBridge(upstream);
   const main=path.join(bridgeDir,'main.go');
@@ -145,7 +122,7 @@ async function prepare(signal:AbortSignal,installMissing=false){
   const dirty=await run('git',['diff','--name-only','HEAD'],dir,env,signal);
   if(dirty.split(/\r?\n/).filter(Boolean).some(p=>p!=='whatsapp-bridge/main.go')) throw new Error('WhatsApp integration has other local source edits; setup paused.');
   await fs.writeFile(main,patched+'\n','utf8');
-  const binary=path.join(bridgeDir,process.platform==='win32'?'elix-whatsapp-bridge.exe':'elix-whatsapp-bridge');
+  binary=path.join(bridgeDir,'elix-whatsapp-bridge');
   publish('building','Building the local, loopback-only WhatsApp bridge.');
   await run('go',['build','-o',binary,'main.go'],bridgeDir,env,signal,300000);
   publish('preparing-python','Preparing the locked Python MCP environment.');
@@ -155,9 +132,12 @@ async function prepare(signal:AbortSignal,installMissing=false){
   if(signal.aborted)throw new Error('Setup cancelled.');
   if(await portOpen())throw new Error('Port 8080 became occupied. Close the other service and retry.');
   // Resolve UV from the same environment for the persisted MCP config.
-  const locator=process.platform==='win32'?'where.exe':'which';
-  const found=await run(locator,['uv'],root,env,signal);
-  uvCommand=found.split(/\r?\n/)[0]||'uv';
+  const found=await run('which',['uv'],root,env,signal);
+  mcpCommand=found.split(/\r?\n/)[0]||'uv';
+  mcpArgs=['--directory',path.join(dir,'whatsapp-mcp-server'),'run','--no-sync','main.py'];
+  }
+  signal.throwIfAborted();
+  if(await portOpen())throw new Error('Port 8080 became occupied. Close the other service and retry.');
   ownedCheckout=dir;
   publish('pairing','Starting the bridge. Scan the QR code when it appears, or wait for your saved linked device to reconnect.');
   const current=spawn(binary,[],{cwd:bridgeDir,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
@@ -192,15 +172,15 @@ async function prepare(signal:AbortSignal,installMissing=false){
       clearPairingTimer();publish('error','Your linked device was logged out. Retry to pair again.');current.kill();
     }
   });
-  current.once('error',()=>{if(bridge===current){clearPairingTimer();bridge=undefined;publish('error','Could not launch the local bridge. Check the compiler and antivirus permissions.');}});
+  current.once('error',()=>{if(bridge===current){clearPairingTimer();bridge=undefined;publish('error','Could not launch the local bridge. Check the downloaded runtime and antivirus permissions.');}});
   current.once('exit',()=>{if(bridge===current){clearPairingTimer();bridge=undefined; if(state.phase==='stopping')publish('idle','Bridge stopped. Your linked device data remains on disk.');else if(state.phase!=='error')publish('error','Bridge exited. Retry; check WhatsApp linked-device limits, network or local runtime prerequisites.');}});
 }
-export function startWhatsAppSetup(installMissing=false){
+export function startWhatsAppSetup(){
   if(job||bridge)return false;
   abort=new AbortController();
   const signal=abort.signal;
-  publish('checking','Starting prerequisite checks.');
-  job=prepare(signal,installMissing).catch(error=>{
+  publish('checking','Preparing the WhatsApp integration.');
+  job=prepare(signal).catch(error=>{
     if(signal.aborted)publish('idle','Setup cancelled. Existing session files were preserved.');
     else publish('error',error instanceof Error?error.message:'WhatsApp setup failed.');
   }).finally(()=>{job=undefined;abort=undefined;});
