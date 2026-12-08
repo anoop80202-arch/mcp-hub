@@ -63,8 +63,9 @@ function portOpen():Promise<boolean>{
 }
 function clearPairingTimer(){if(pairingTimer) clearTimeout(pairingTimer);pairingTimer=undefined;}
 export function getWhatsAppSetupState(){
-  if(state.qrExpiresAt && Date.now()>=state.qrExpiresAt) return {...state,qr:undefined,qrExpiresAt:undefined,message:'Waiting for a fresh pairing code. If none appears, stop and retry.'};
-  return {...state};
+  const runtimeMode=process.platform==='win32'?'portable-windows-v1':'developer-build';
+  if(state.qrExpiresAt && Date.now()>=state.qrExpiresAt) return {...state,runtimeMode,qr:undefined,qrExpiresAt:undefined,message:'Waiting for a fresh pairing code. If none appears, stop and retry.'};
+  return {...state,runtimeMode};
 }
 export function getWhatsAppConfig(){
   if(state.phase!=='paired'||!bridge||!ownedCheckout||!mcpCommand) return undefined;

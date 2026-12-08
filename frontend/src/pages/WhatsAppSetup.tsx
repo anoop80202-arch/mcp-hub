@@ -5,12 +5,13 @@ import {useAuth} from '@/contexts/AuthContext';
 import {useServerContext} from '@/contexts/ServerContext';
 import {apiGet,apiPost} from '@/utils/fetchInterceptor';
 import type {ServerConfig} from '@/types';
-type State={phase:string;message:string;missing?:string[];qr?:string;qrExpiresAt?:number};
+type State={phase:string;message:string;missing?:string[];qr?:string;qrExpiresAt?:number;runtimeMode?:string};
 const api='/integrations/whatsapp';
 export default function WhatsAppSetup(){
   const {localDesktopMode}=useAuth();
   const {allServers,triggerRefresh}=useServerContext();
   const [state,setState]=useState<State>({phase:'idle',message:'Checking local bridge…'});
+  const [backendChecked,setBackendChecked]=useState(false);
   const [consent,setConsent]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -19,7 +20,7 @@ export default function WhatsAppSetup(){
   useEffect(()=>{
     if(!localDesktopMode)return;
     let active=true;let timer:ReturnType<typeof setTimeout>;
-    const poll=async()=>{const result=await apiGet(api);if(!active)return;if(result.success&&result.data){setState(result.data as State);setError(e=>e==='Unable to read local bridge status.'?'':e);}else {setState(s=>({...s,qr:undefined,qrExpiresAt:undefined}));setError('Unable to read local bridge status.');}timer=setTimeout(poll,2000);};
+    const poll=async()=>{const result=await apiGet(api);if(!active)return;if(result.success&&result.data){setState(result.data as State);setBackendChecked(true);setError(e=>e==='Unable to read local bridge status.'?'':e);}else {setState(s=>({...s,qr:undefined,qrExpiresAt:undefined}));setError('Unable to read local bridge status.');}timer=setTimeout(poll,2000);};
     void poll();return()=>{active=false;clearTimeout(timer);};
   },[localDesktopMode]);
   const action=async(kind:'start'|'stop')=>{setBusy(true);setError('');try{const r=await apiPost(api+'/'+kind,kind==='start'?{consent:true}:undefined);if(!r.success)setError(r.message||'Request failed');else if(kind==='start')setState({phase:'checking',message:'Preparing WhatsApp…'});else setState({phase:'idle',message:'Bridge stopped.'});}finally{setBusy(false);}};
@@ -30,6 +31,7 @@ export default function WhatsAppSetup(){
   const qrVisible=state.phase==='pairing'&&!!state.qr&&!!state.qrExpiresAt&&now<state.qrExpiresAt;
   const secondsLeft=Math.max(0,Math.ceil(((state.qrExpiresAt||0)-now)/1000));
   const installed=allServers.find(s=>s.name==='whatsapp');
+  const staleBackend=backendChecked&&!state.runtimeMode;
   const running=['checking','installing-prerequisites','downloading','building','preparing-python','pairing','paired','stopping'].includes(state.phase);
   if(!localDesktopMode)return <section className="hub-card p-4"><p>WhatsApp QR pairing is available in ELIX local desktop mode only.</p><Link to="/market?tab=local">Back to Third-party</Link></section>;
   return <section className="hub-card p-5 space-y-4">
@@ -38,10 +40,11 @@ export default function WhatsAppSetup(){
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3">
       <h3 className="font-medium">1. Connect WhatsApp</h3>
       <label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={consent} disabled={running||busy} onChange={e=>setConsent(e.target.checked)}/>I consent to downloading and running the private WhatsApp integration inside ELIX. No system developer tools are installed on Windows. Its locally stored message history may be accessed by MCP tools.</label>
-      <button className="hub-btn primary" disabled={!consent||running||busy} onClick={()=>void action('start')}>{state.phase==='error'||state.phase==='missing'?'Retry setup':'Set up WhatsApp'}</button>
+      <button className="hub-btn primary" disabled={!consent||running||busy||staleBackend||!backendChecked} onClick={()=>void action('start')}>{state.phase==='error'||state.phase==='missing'?'Retry setup':'Set up WhatsApp'}</button>
       <button className="hub-btn ghost ml-2" disabled={!running||busy||state.phase==='stopping'} onClick={()=>void action('stop')}>Stop bridge</button>
-      <p role="status" className="text-sm">{state.message}</p>
-      {state.missing?.length ? <div><p className="font-medium">Missing prerequisites</p><ul className="list-disc pl-5 text-sm">{state.missing.map(x=><li key={x}>{x}</li>)}</ul><p className="text-sm">For developer builds on unsupported platforms, install from <a className="underline" href="https://git-scm.com/downloads" target="_blank" rel="noreferrer">Git</a>, <a className="underline" href="https://go.dev/dl/" target="_blank" rel="noreferrer">Go</a>, <a className="underline" href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noreferrer">UV</a> and <a className="underline" href="https://www.msys2.org/" target="_blank" rel="noreferrer">MSYS2 / UCRT64 GCC</a>. Install GCC using the upstream Windows guide; reopen ELIX if PATH changes.</p></div>:null}
+      <p role="status" className="text-sm">{staleBackend?'The backend is older than this page. ELIX must restart its backend before setup can proceed. No developer tools are needed.':state.message}</p>
+      <p className="elix-catalog-note">Backend: {staleBackend?'outdated':state.runtimeMode||'checking'}</p>
+      {!staleBackend&&state.runtimeMode==='developer-build'&&state.missing?.length ? <div><p className="font-medium">Missing prerequisites</p><ul className="list-disc pl-5 text-sm">{state.missing.map(x=><li key={x}>{x}</li>)}</ul><p className="text-sm">For developer builds on unsupported platforms, install from <a className="underline" href="https://git-scm.com/downloads" target="_blank" rel="noreferrer">Git</a>, <a className="underline" href="https://go.dev/dl/" target="_blank" rel="noreferrer">Go</a>, <a className="underline" href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noreferrer">UV</a> and <a className="underline" href="https://www.msys2.org/" target="_blank" rel="noreferrer">MSYS2 / UCRT64 GCC</a>. Install GCC using the upstream Windows guide; reopen ELIX if PATH changes.</p></div>:null}
     </div>
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">2. Link your phone</h3>
       <p className="text-sm">Open WhatsApp on your phone → Linked devices → Link a device. Scan the current code. A saved linked device can reconnect without a QR.</p>
@@ -52,17 +55,17 @@ export default function WhatsAppSetup(){
           <p className="text-xs tabular-nums">Refreshes automatically · {secondsLeft}s remaining</p>
         </> : state.phase==='paired' ? <><p className="font-medium text-sm" role="status">WhatsApp linked successfully</p><p className="text-sm">Your saved session is active. No QR is needed.</p></> : <>
           <div className="w-56 max-w-full aspect-square flex flex-col justify-center items-center rounded-lg border border-dashed border-[var(--hub-line)] p-4" role="status">
-            <p className="font-medium text-sm">{state.phase==='pairing'?'Waiting for live QR…':running?'Preparing WhatsApp bridge…':state.phase==='missing'?'Prerequisites required':state.phase==='error'?'Pairing could not start':'QR code will appear here'}</p>
-            <p className="elix-catalog-note mt-2">{state.phase==='pairing'?'The bridge will supply the next valid code.':running?'No QR is available until the bridge starts.':state.phase==='missing'||state.phase==='error'?state.message:'Confirm consent and click Set up WhatsApp in step 1.'}</p>
+            <p className="font-medium text-sm">{staleBackend?'Backend update required':state.phase==='pairing'?'Waiting for live QR…':running?'Preparing WhatsApp bridge…':state.phase==='missing'?'Prerequisites required':state.phase==='error'?'Pairing could not start':'QR code will appear here'}</p>
+            <p className="elix-catalog-note mt-2">{staleBackend?'Restart the ELIX backend using the automatic updater.':state.phase==='pairing'?'The bridge will supply the next valid code.':running?'No QR is available until the bridge starts.':state.phase==='missing'||state.phase==='error'?state.message:'Confirm consent and click Set up WhatsApp in step 1.'}</p>
           </div>
-          {!running&&<button className="hub-btn primary" disabled={!consent||busy} onClick={()=>void action('start')}>{state.phase==='error'||state.phase==='missing'?'Retry pairing':'Start pairing'}</button>}
+          {!running&&<button className="hub-btn primary" disabled={!consent||busy||staleBackend||!backendChecked} onClick={()=>void action('start')}>{state.phase==='error'||state.phase==='missing'?'Retry pairing':'Start pairing'}</button>}
         </>}
       </div>
       <p className="elix-catalog-note">Only live codes from the local bridge are displayed. Expired codes are hidden; pairing codes are not stored in browser storage or logs.</p>
     </div>
     <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">3. Enable MCP tools</h3>
       <p className="text-sm">After pairing, add the MCP server. Connection and tool discovery are reported by the existing server manager, separately from the bridge.</p>
-      {installed?<p role="status">Server configured · {installed.status}. <Link to="/servers" className="underline">Open server manager</Link></p>:<button className="hub-btn primary" disabled={state.phase!=='paired'||busy} onClick={()=>void add()}>Add WhatsApp MCP server</button>}
+      {installed?<p role="status">Server configured · {installed.status}. <Link to="/servers" className="underline">Open server manager</Link></p>:<button className="hub-btn primary" disabled={state.phase!=='paired'||busy||staleBackend} onClick={()=>void add()}>Add WhatsApp MCP server</button>}
       <p className="elix-catalog-note">If the app or bridge restarts, reopen this setup and start it again; the local session is retained. To revoke account access, unlink the device on your phone. No session files are deleted automatically.</p>
     </div>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}

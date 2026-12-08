@@ -128,7 +128,17 @@ async function checkAppHealth() {
     const body = await result.json();
     if (!result.ok || body.success !== true || body.data?.localDesktopMode !== true ||
         body.data?.skipAuth !== true) throw new Error('Local desktop policy not ready');
-    if (!lastHealthy) log('Backend ready: verified login-free public configuration.');
+    // A successful public-config response alone does not prove that the new
+    // integration backend is actually running. Check the managed API version.
+    const integration=await fetch('http://127.0.0.1:3000/api/integrations/whatsapp',{
+      signal:AbortSignal.timeout(3000),
+    });
+    const integrationBody=await integration.json();
+    if(!integration.ok||integrationBody.data?.runtimeMode!=='portable-windows-v1'){
+      status('Backend version mismatch: portable WhatsApp API is not ready.');
+      throw new Error('Backend version mismatch');
+    }
+    if (!lastHealthy) log('Backend ready: verified login-free public configuration and portable WhatsApp API.');
     lastHealthy = Date.now();
   } catch {
     const elapsed = Date.now() - (lastHealthy || lastStart);
