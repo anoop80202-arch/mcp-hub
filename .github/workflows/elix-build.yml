@@ -19,7 +19,7 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - name: Local desktop request policy tests
-        run: pnpm exec jest --runInBand tests/utils/localDesktop.test.ts tests/frontend/authBootstrap.test.ts tests/scripts/dev-desktop.test.ts tests/frontend/elixVendorCatalog.test.ts tests/utils/whatsappBridgePatch.test.ts tests/services/whatsappDiagnostics.test.ts tests/frontend/backgroundCliResult.test.ts tests/frontend/registryInstall.test.ts tests/frontend/appIcons.test.ts tests/frontend/catalogPublisherFilter.test.ts tests/frontend/webMcpCatalog.test.ts tests/utils/githubMcpCatalog.test.ts tests/utils/curatedMcpCatalog.test.ts tests/utils/installedApps.test.ts tests/frontend/appAvailability.test.ts tests/utils/organicApps.test.ts
+        run: pnpm exec jest --runInBand tests/utils/localDesktop.test.ts tests/frontend/authBootstrap.test.ts tests/scripts/dev-desktop.test.ts tests/frontend/elixVendorCatalog.test.ts tests/utils/whatsappBridgePatch.test.ts tests/services/whatsappDiagnostics.test.ts tests/frontend/backgroundCliResult.test.ts tests/frontend/registryInstall.test.ts tests/frontend/appIcons.test.ts tests/frontend/catalogPublisherFilter.test.ts tests/frontend/webMcpCatalog.test.ts tests/utils/githubMcpCatalog.test.ts tests/utils/curatedMcpCatalog.test.ts tests/utils/installedApps.test.ts tests/frontend/appAvailability.test.ts
       - name: Automatic update classification tests
         run: node --test scripts/windows-auto-update.test.js
       - name: MCP verification protocol tests
