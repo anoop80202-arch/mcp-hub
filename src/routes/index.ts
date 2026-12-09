@@ -248,7 +248,7 @@ import {
 } from '../utils/rateLimit.js';
 
 const router = express.Router();
-import { installedApps } from '../controllers/installedAppsController.js';
+import { installedApps, setupDetectedApp } from '../controllers/installedAppsController.js';
 import { localWhatsAppOnly, whatsappStatus, whatsappStart, whatsappStop, whatsappConfig } from '../controllers/whatsappSetupController.js';
 
 const authenticatedRouter = express.Router();
@@ -569,6 +569,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
   // Market routes
   authenticatedRouter.get('/market/installed-apps', installedApps);
+  authenticatedRouter.post('/integrations/apps/:id/setup', setupDetectedApp);
   authenticatedRouter.get('/market/curated', getCuratedMarketCatalog);
   authenticatedRouter.get('/market/verification', getOfficialMarketChecks);
   authenticatedRouter.post('/market/verification/:id', localWhatsAppOnly, verifyOfficialMarketServer);
