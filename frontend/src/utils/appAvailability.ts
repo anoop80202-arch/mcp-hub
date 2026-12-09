@@ -1,6 +1,15 @@
 import type {Server} from '../types/index.js';
+export interface ConnectorPlan {
+ recipeVersion:1;
+ kind:'official-remote'|'managed-bridge'|'review-required';
+ authorization:'oauth'|'qr'|'provider-specific';
+ description:string;
+ serverName?:string;
+ endpoint?:string;
+ setupRoute?:string;
+}
 export interface LocalApp {
- id:string;title:string;catalogIds:string[];setupRoute:string;serverNames:string[];note:string;presence:'detected'|'not_detected'|'unknown';
+ id:string;title:string;catalogIds:string[];setupRoute:string;serverNames:string[];note:string;presence:'detected'|'not_detected'|'unknown';connector?:ConnectorPlan;
 }
 export interface LocalAppInventory {platform:string;complete:boolean;checkedAt:string;apps:LocalApp[]}
 export function appForCatalog(apps:LocalApp[],catalogId:string){return apps.find(app=>app.catalogIds.includes(catalogId));}
