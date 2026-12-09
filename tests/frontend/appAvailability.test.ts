@@ -26,3 +26,13 @@ test('AI handoff requires enabled live tools; related integrations do not masque
  expect(serverForCatalog({id:'mcpm:obsidian-markdown-notes'},[server])).toBeUndefined();
  expect(serverForCatalog({id:'mcpm:obsidian-mcp'},[server])).toBe(server);
 });
+
+import {isManagedYouTube,priorityCommunityIntegrations,YOUTUBE_MCP_ENDPOINT,YOUTUBE_MCP_ID} from '../../frontend/src/utils/priorityCommunityIntegrations';
+test('exact reviewed YouTube preset uses hosted OAuth discovery and no API-key input',()=>{
+ expect(isManagedYouTube({id:'github:https://github.com/artemchuikin/youtube-mcp'})).toBe(true);
+ expect(isManagedYouTube({id:'github:https://github.com/other/youtube-mcp'})).toBe(false);
+ expect(isManagedYouTube({id:'remote',endpoint:YOUTUBE_MCP_ENDPOINT})).toBe(true);
+ const preset=priorityCommunityIntegrations.find(x=>x.id===YOUTUBE_MCP_ID)!;
+ expect(preset.config).toMatchObject({type:'streamable-http',url:YOUTUBE_MCP_ENDPOINT,visibility:'private',tools:{submit_transcripts_job:{enabled:false},cancel_transcripts_job:{enabled:false}}});
+ expect(preset.config.headers).toBeUndefined();expect(preset.config.command).toBeUndefined();
+});

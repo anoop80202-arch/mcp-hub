@@ -9,7 +9,30 @@ export interface PriorityIntegration {
 }
 // Only actionable presets. No fake entries for apps that still require
 // a managed runtime or a secure, application-specific authorization flow.
+export const YOUTUBE_MCP_ENDPOINT='https://api.transcriptout.com/mcp';
+export const YOUTUBE_MCP_REPOSITORY='https://github.com/artemchuikin/youtube-mcp';
+export const YOUTUBE_MCP_ID='youtube-transcriptout';
+export function isManagedYouTube(row:{id:string;identity?:string;repo?:string;endpoint?:string}):boolean{
+ return row.endpoint===YOUTUBE_MCP_ENDPOINT||[row.id,row.identity,row.repo].some(value=>!!value&&/^(?:github:)?(?:https:\/\/github\.com\/)?artemchuikin\/youtube-mcp(?:\.git)?\/?$/i.test(value));
+}
 export const priorityCommunityIntegrations: readonly PriorityIntegration[] = [
+  {
+    id: YOUTUBE_MCP_ID,
+    title: 'YouTube',
+    repository: YOUTUBE_MCP_REPOSITORY,
+    description: 'TranscriptOut: search public videos, retrieve transcripts and metadata, browse channel and playlist videos.',
+    requirements: 'Hosted third-party service, not your local YouTube account. Sign in to TranscriptOut using MCP OAuth; no manual API key is needed if OAuth succeeds. The publisher advertises 100 introductory free credits; later usage may cost money. Requests are sent to TranscriptOut. Bulk transcript jobs are initially disabled to avoid accidental credit consumption. No likes, comments, subscriptions or private playlists.',
+    config: {
+      type: 'streamable-http',
+      url: YOUTUBE_MCP_ENDPOINT,
+      visibility: 'private',
+      enabled: true,
+      description: 'YouTube public research — TranscriptOut hosted community MCP',
+      repositoryUrl: YOUTUBE_MCP_REPOSITORY,
+      documentationUrl: 'https://transcriptout.com/docs',
+      tools: { submit_transcripts_job: {enabled:false}, cancel_transcripts_job: {enabled:false} },
+    },
+  },
   {
     id: 'reddit',
     title: 'Reddit',

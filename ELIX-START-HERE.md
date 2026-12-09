@@ -68,3 +68,7 @@ This is full source, not a compiled installer. Static syntax and archive checks 
 ## ELIX development branch snapshot (2026-12-07)
 
 This import includes the cumulative light-theme, dashboard, initial motion and clean-start changes. The shipped MCP configuration is empty; existing development settings under `data/` are not overwritten. The earlier dark-theme description above is historical. The new repository is `anoop80202-arch/mcp-hub`, with development branch `elix-dev`. A GitHub Actions workflow named ELIX MCP Hub build installs locked dependencies, typechecks the frontend and builds both applications on pushes to this branch. No live backend or build success is claimed until those checks run. Local data and workstation-specific agent settings are excluded. Two credential-shaped catalog examples were replaced with placeholders.
+
+### YouTube community integration
+
+MCP Store → Third-party → YouTube or the exact artemchuikin/youtube-mcp catalog listing now leads to an actionable preset. ELIX registers https://api.transcriptout.com/mcp as a private Streamable HTTP server and reuses the existing OAuth discovery flow. Use Servers to complete authorization and Test connection to discover the live tools. This is a hosted TranscriptOut account with provider credit limits, not a local or logged-in YouTube account. No API key is entered for supported OAuth clients. Bulk job submission and cancellation are initially disabled. No authenticated tool execution or OAuth callback has been verified by this change.
