@@ -79,4 +79,4 @@ jobs:
         with:
           node-version: '22.x'
       - name: Install and launch pinned Telegram CLI without account credentials
-        run: node scripts/smoke-telegram-runtime.mjs
+        run: node --experimental-strip-types scripts/smoke-telegram-runtime.mjs
