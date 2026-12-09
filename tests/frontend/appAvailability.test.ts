@@ -27,12 +27,27 @@ test('AI handoff requires enabled live tools; related integrations do not masque
  expect(serverForCatalog({id:'mcpm:obsidian-mcp'},[server])).toBe(server);
 });
 
-import {isManagedYouTube,priorityCommunityIntegrations,YOUTUBE_MCP_ENDPOINT,YOUTUBE_MCP_ID} from '../../frontend/src/utils/priorityCommunityIntegrations';
-test('exact reviewed YouTube preset uses hosted OAuth discovery and no API-key input',()=>{
- expect(isManagedYouTube({id:'github:https://github.com/artemchuikin/youtube-mcp'})).toBe(true);
- expect(isManagedYouTube({id:'github:https://github.com/other/youtube-mcp'})).toBe(false);
- expect(isManagedYouTube({id:'remote',endpoint:YOUTUBE_MCP_ENDPOINT})).toBe(true);
- const preset=priorityCommunityIntegrations.find(x=>x.id===YOUTUBE_MCP_ID)!;
- expect(preset.config).toMatchObject({type:'streamable-http',url:YOUTUBE_MCP_ENDPOINT,visibility:'private',tools:{submit_transcripts_job:{enabled:false},cancel_transcripts_job:{enabled:false}}});
- expect(preset.config.headers).toBeUndefined();expect(preset.config.command).toBeUndefined();
+
+import {priorityCommunityIntegrations,priorityForCatalog,priorityServer,deferredCommunityApps} from '../../frontend/src/utils/priorityCommunityIntegrations';
+test('eligible presets are pinned, keyless, private and omit excluded or hosted-service apps',()=>{
+ expect(priorityCommunityIntegrations.map(x=>x.id)).toEqual(['reddit','steam']);
+ for(const app of priorityCommunityIntegrations){
+  expect(app.config).toMatchObject({type:'stdio',command:'npx',visibility:'private',env:{npm_config_ignore_scripts:'true'}});
+  expect(app.config.args?.[1]).toMatch(/@\d+\.\d+\.\d+$/);
+  expect(app.config.url).toBeUndefined();
+  expect(app.config.headers).toBeUndefined();
+  expect(app.expectedTools.length).toBeGreaterThan(0);
+ }
+ expect(priorityCommunityIntegrations[0].config.tools?.create_post?.enabled).toBe(false);
+ expect(priorityCommunityIntegrations[1].config.tools?.get_owned_games?.enabled).toBe(false);
+ expect(priorityForCatalog({id:'github:https://github.com/Grinv/steam-games-mcp'} )?.id).toBe('steam');
+ expect(priorityForCatalog({id:'github:https://github.com/other/steam-games-mcp'})).toBeUndefined();
+ expect(priorityForCatalog({id:'github:https://github.com/artemchuikin/youtube-mcp'})).toBeUndefined();
+ expect(deferredCommunityApps.map(x=>x.title)).toContain('Discord');
+});
+test('an existing exact connector is managed rather than duplicated',()=>{
+ const app=priorityCommunityIntegrations[0];
+ const server={name:'my-reddit',status:'connected' as const,config:{...app.config}};
+ expect(priorityServer(app,[server])).toBe(server);
+ expect(priorityServer(app,[{name:'unrelated',status:'connected' as const,config:{type:'stdio',command:'node',args:['unrelated.js']}}])).toBeUndefined();
 });

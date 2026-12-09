@@ -80,3 +80,14 @@ jobs:
           node-version: '22.x'
       - name: Install and launch pinned Telegram CLI without account credentials
         run: node --experimental-strip-types scripts/smoke-telegram-runtime.mjs
+
+  community-runtime-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - name: Start real pinned Reddit and Steam MCPs without credentials
+        run: node --experimental-strip-types scripts/smoke-community-runtime.mjs
