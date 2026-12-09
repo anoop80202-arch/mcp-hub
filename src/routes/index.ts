@@ -249,6 +249,7 @@ import {
 
 const router = express.Router();
 import { installedApps } from '../controllers/installedAppsController.js';
+import { organicApps, executeOrganicApp } from '../controllers/organicAppsController.js';
 import { localWhatsAppOnly, whatsappStatus, whatsappStart, whatsappStop, whatsappConfig } from '../controllers/whatsappSetupController.js';
 
 const authenticatedRouter = express.Router();
@@ -566,6 +567,9 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     uploadMiddleware,
     uploadMcpbFile,
   );
+
+  authenticatedRouter.get('/organic-apps', organicApps);
+  authenticatedRouter.post('/organic-apps/:id/run', executeOrganicApp);
 
   // Market routes
   authenticatedRouter.get('/market/installed-apps', installedApps);

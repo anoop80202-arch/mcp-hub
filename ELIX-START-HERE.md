@@ -21,6 +21,10 @@ Open http://127.0.0.1:5173/ and refresh after a change. The supervisor starts at
 
 Use the existing `Start ELIX Connect.cmd` to run both the backend at port 3000 and the hot-reloading Vite frontend at http://127.0.0.1:5173/ in one foreground terminal, with labeled logs. Keep that terminal open. Ctrl+C stops both services. Both this launcher and `npx --yes pnpm@10.34.9 run dev` enable local desktop mode. Use `pnpm dev:upstream` only for the original authentication-enabled development mode. The frontend waits for confirmed backend auth policy; a failed connection is not treated as a login requirement. The legacy filename is retained for compatibility. Pull changes with `git pull --ff-only` on `elix-dev`. Do not use both launch modes simultaneously. Restart the launcher after this update, because the desktop mode flag is read from the process environment. Do not set ELIX_LOCAL_DESKTOP on a network-facing or reverse-proxied deployment.
 
+## Organic Apps preview
+
+MCP Store → Organic Apps includes 36 built-in local utilities, each with a chat-style structured input interface, real deterministic tool, example and JSON input schema. Local desktop APIs: GET /api/organic-apps and POST /api/organic-apps/:id/run with {"input":{...}}. No connector installs, network calls, model credentials or arbitrary code execution. These are provisional source definitions, not final .elx packages or automatic ELIX agent registration. Financial results are estimates; conversation history is not persisted.
+
 ## MCP Store and WhatsApp pairing
 
 Official displays reviewed company documentation and supported configuration presets, independently of live discovery catalogs. Third-party is the community catalog, with unverified items explicitly labeled. Public Registry and Discovery remain available for additional integrations; no catalog flag alone proves vendor ownership.
