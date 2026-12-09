@@ -19,13 +19,15 @@ type State={phase:'idle'|'preparing'|'prompt'|'pairing'|'saving'|'paired'|'error
 let state:State={phase:'idle',message:'Ready to register and pair without API-key entry.'};
 let job:AbortController|undefined;
 let child:ChildProcessWithoutNullStreams|undefined;
+let diagnostic='';
 function publish(phase:State['phase'],message:string,extra:Partial<State>={}){state={phase,message,...extra};}
 const safeKeys=['path','pathext','systemroot','windir','comspec','userprofile','home','homedrive','homepath','appdata','localappdata','programdata','programfiles','programfiles(x86)','temp','tmp','lang','lc_all','ssl_cert_file','ssl_cert_dir'];
 const dirs=['config','state','cache'];
 function safeEnv():NodeJS.ProcessEnv{
  const env:NodeJS.ProcessEnv={};
  for(const [k,v] of Object.entries(process.env))if(safeKeys.includes(k.toLowerCase())&&v!==undefined)env[k]=v;
- for(const dir of dirs)env['WCTG_'+dir.toUpperCase()+'_DIR']=path.join(root(),dir);
+ for(const dir of dirs)env['TG_'+dir.toUpperCase()+'_DIR']=path.join(root(),dir);
+ env.TG_NO_UPDATE_CHECK='1';env.TG_PROFILE_LOCK=PROFILE;env.MESSAGING_STORE=path.join(root(),'state','wirecat.db');env.WIRECAT_STATE_DIR=path.join(root(),'state');
  return env;
 }
 function run(args:string[],cwd:string,signal:AbortSignal,timeout:number):Promise<string>{
@@ -37,8 +39,8 @@ function wrapperSource(){
  return `const {spawn}=require('node:child_process');const path=require('node:path');
 const keys=${JSON.stringify(safeKeys)};const env={};
 for(const [k,v] of Object.entries(process.env))if(keys.includes(k.toLowerCase()))env[k]=v;
-for(const dir of ['config','state','cache'])env['WCTG_'+dir.toUpperCase()+'_DIR']=path.join(__dirname,dir);
-env.WCTG_READ_ONLY='1';
+for(const dir of ['config','state','cache'])env['TG_'+dir.toUpperCase()+'_DIR']=path.join(__dirname,dir);
+env.TG_PROFILE_LOCK='elix';env.TG_NO_UPDATE_CHECK='1';env.MESSAGING_STORE=path.join(__dirname,'state','wirecat.db');env.WIRECAT_STATE_DIR=path.join(__dirname,'state');
 const entry=path.join(__dirname,'runtime','node_modules','@wirecat','tg-cli','dist','bin','tg.js');
 const args=[entry,'elix','mcp','serve',${readOnlyGroups.map(k=>JSON.stringify('--permission')+','+JSON.stringify(k+'=readonly')).join(',')},'--permission','mcp.authority=deny'];
 const child=spawn(process.execPath,args,{cwd:__dirname,env,windowsHide:true,stdio:['inherit','inherit','ignore']});
@@ -47,6 +49,7 @@ process.on('SIGTERM',()=>child.kill());process.on('SIGINT',()=>child.kill());
 `;
 }
 async function prepare(signal:AbortSignal){
+ diagnostic='RUNTIME_CHECK';
  if(!supported())throw Error('Unsupported Node or platform');
  await fs.mkdir(runtime(),{recursive:true});
  for(const dir of dirs)await fs.mkdir(path.join(root(),dir),{recursive:true});
@@ -54,16 +57,23 @@ async function prepare(signal:AbortSignal){
  let installed=false;
  try{const p=JSON.parse(await fs.readFile(manifest,'utf8'));installed=p.name===PACKAGE&&p.version===VERSION&&existsSync(entry());}catch{}
  if(!installed){
+  diagnostic='NPM_LOCATE';
   const npm=path.join(path.dirname(process.execPath),'node_modules','npm','bin','npm-cli.js');
   if(!existsSync(npm))throw Error('Bundled npm unavailable');
   // Pinned published package, installed privately; no lifecycle scripts or global packages.
   await fs.writeFile(path.join(runtime(),'package.json'),JSON.stringify({name:'elix-telegram-runtime',version:'1.0.0',private:true,dependencies:{[PACKAGE]:VERSION}}));
+  diagnostic='PACKAGE_INSTALL';
   await run([npm,'install','--prefix',runtime(),'--ignore-scripts','--no-audit','--no-fund','--registry=https://registry.npmjs.org/'],runtime(),signal,600000);
  }
+ diagnostic='PACKAGE_IDENTITY';
  const p=JSON.parse(await fs.readFile(manifest,'utf8'));
  if(p.name!==PACKAGE||p.version!==VERSION||!existsSync(entry()))throw Error('Package identity mismatch');
  await fs.writeFile(wrapper(),wrapperSource());
+ diagnostic='CLI_STARTUP';
  await run([entry(),'--version'],root(),signal,30000);
+ diagnostic='CLI_AUTH_COMMAND';
+ const help=await run([entry(),PROFILE,'session','start','--help'],root(),signal,30000);
+ if(!help.includes('--answer-stdin')||!help.includes('--app'))throw Error('Expected login options are unavailable');
 }
 export function wirecatTelegramState(){
  const paired=!job&&existsSync(readyFile())&&existsSync(entry())&&existsSync(wrapper());
@@ -81,7 +91,7 @@ export function startWirecatTelegram():boolean{
   let timer:ReturnType<typeof setTimeout>|undefined;
   try{
    await prepare(ac.signal);ac.signal.throwIfAborted();
-   publish('preparing','Starting automatic Telegram registration and QR login…');
+   diagnostic='AUTH_START';publish('preparing','Starting automatic Telegram registration and QR login…');
    const proc=spawn(process.execPath,[entry(),PROFILE,'session','start','qr','--app','auto','--answer-stdin','--json','--timeout','15m'],{cwd:root(),env:safeEnv(),windowsHide:true,stdio:['pipe','pipe','pipe']});
    child=proc;proc.stdin.on('error',()=>{});proc.stdout.resume();
    let unexpected=false;
@@ -92,9 +102,10 @@ export function startWirecatTelegram():boolean{
     if(!event)return;
     if(event.kind==='unsupported'){unexpected=true;proc.kill();return;}
     if(event.kind==='prompt'){
+     diagnostic=event.field==='phone'?'AUTH_PHONE':event.field==='code'?'AUTH_CODE':'AUTH_2FA';
      const msg=event.field==='phone'?'Enter your phone number for one-time application registration.':event.field==='code'?'Enter the verification code Telegram sent to your own app.':'Enter your two-step verification password.';
      publish('prompt',msg,{field:event.field});
-    }else if(event.kind==='qr')publish('pairing','Scan this code using Telegram Settings → Devices → Link Desktop Device.',{qrText:event.text,qrExpiresAt:event.expiresAt});
+    }else if(event.kind==='qr'){diagnostic='AUTH_QR';publish('pairing','Scan this code using Telegram Settings → Devices → Link Desktop Device.',{qrText:event.text,qrExpiresAt:event.expiresAt});}
     else publish('saving','Scan accepted. Verifying the account…');
    });
    const result=new Promise<number|null>((resolve,reject)=>{proc.once('error',reject);proc.once('close',resolve);});
@@ -102,8 +113,8 @@ export function startWirecatTelegram():boolean{
    timer=setTimeout(()=>ac.abort(),16*60*1000);
    const code=await result;lines.close();child=undefined;ac.signal.throwIfAborted();
    if(unexpected){publish('error','Provider requested an unsupported authorization step. No browser was opened by ELIX.');return;}
-   if(code!==0)throw Error('Registration or login failed');
-   publish('saving','Checking the live Telegram account…');
+   if(code!==0){diagnostic+=' / exit '+(code??'signal');throw Error('Registration or login failed');}
+   diagnostic='ACCOUNT_VERIFY';publish('saving','Checking the live Telegram account…');
    const response=JSON.parse(await run([entry(),PROFILE,'account','show','--hide-phone','--json'],root(),ac.signal,60000));
    const account=response?.item??response?.account??response;
    if(!account||!['string','number'].includes(typeof account.id)||!String(account.id).trim())throw Error('No verified account');
@@ -111,7 +122,7 @@ export function startWirecatTelegram():boolean{
    await fs.writeFile(readyFile(),JSON.stringify({version:VERSION,verifiedAt:new Date().toISOString()}));
    publish('paired','Telegram account verified. Registering local MCP…');
   }catch{
-   publish(ac.signal.aborted?'idle':'error',ac.signal.aborted?'Pairing stopped. You may retry.':'Telegram registration or login failed. Check network access and local Node runtime. If Telegram refused registration, do not keep retrying rapidly.');
+   publish(ac.signal.aborted?'idle':'error',ac.signal.aborted?'Pairing stopped. You may retry.':'Telegram setup failed at '+diagnostic+'. Node '+process.version+'. Share this diagnostic code only; do not share login codes or credentials.');
   }finally{if(timer)clearTimeout(timer);child=undefined;if(job===ac)job=undefined;}
  })();
  return true;
