@@ -28,7 +28,7 @@ export async function telegramStart(req:Request,res:Response){
 export function telegramPassword(req:Request,res:Response){
  if(!local(req,res))return;
  if(!answerWirecatTelegram(req.body?.field,req.body?.answer)){res.status(409).json({success:false,message:'No matching registration prompt is pending, or the answer is invalid.'});return;}
- res.json({success:true});
+ res.json({success:true,data:currentState()});
 }
 export function telegramCancel(req:Request,res:Response){if(local(req,res)){cancelWirecatTelegram();cancelTelegramSetup();res.json({success:true});}}
 export async function telegramRegister(req:Request,res:Response){

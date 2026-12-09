@@ -240,6 +240,7 @@ import {
   authAttemptRateLimiter,
   authRegistrationRateLimiter,
   authenticatedRouteRateLimiter,
+  telegramStatusRateLimiter,
   hostedInternalEventRateLimiter,
   mcpConnectionRateLimiter,
   passkeyChallengeRateLimiter,
@@ -371,7 +372,7 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.delete('/credentials/:name', updateMyCredential);
   authenticatedRouter.get('/oauth/approvals', listMyOAuthApprovals);
   authenticatedRouter.delete('/oauth/approvals/:approvalId', revokeMyOAuthApproval);
-  authenticatedRouter.get('/integrations/telegram', telegramStatus);
+  authenticatedRouter.get('/integrations/telegram', telegramStatusRateLimiter, telegramStatus);
   authenticatedRouter.post('/integrations/telegram/start', telegramStart);
   authenticatedRouter.post('/integrations/telegram/password', telegramPassword);
   authenticatedRouter.post('/integrations/telegram/cancel', telegramCancel);

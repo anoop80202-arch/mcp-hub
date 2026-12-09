@@ -14,31 +14,45 @@ export default function TelegramSetup(){
  const [state,setState]=useState<State>();
  const [answer,setAnswer]=useState(''),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [now,setNow]=useState(Date.now());
+ const [pollError,setPollError]=useState('');
+ const [connected,setConnected]=useState(false);
+ const requestEpoch=useRef(0);
  const autoRegister=useRef(false);
  const server=allServers.find(s=>/^(?:telegram|chigwell[-_]telegram)(?:[-_].*)?$/i.test(s.name)||/^https:\/\/github\.com\/(?:chigwell\/telegram-mcp|WireCatLabs\/tg-cli)(?:\.git)?\/?$/i.test(s.config?.repositoryUrl||''));
  useEffect(()=>{
   if(!localDesktopMode)return;
-  let active=true;let timer:ReturnType<typeof setTimeout>;
-  const poll=async()=>{try{const r=await apiGet<ApiResponse<State>>(api);if(active&&r.success&&r.data)setState(r.data);else if(active)setError('Could not read Telegram setup state.');}catch{if(active)setError('Could not read Telegram setup state.');}finally{if(active)timer=setTimeout(poll,1500);}};
+  let active=true;let timer:ReturnType<typeof setTimeout>;let failures=0;
+  const poll=async()=>{
+   const epoch=requestEpoch.current;
+   let delay=3000;
+   try{
+    const r=await apiGet<ApiResponse<State>>(api,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    if(!active||epoch!==requestEpoch.current)return;
+    if(r.success&&r.data){setState(r.data);setPollError('');setConnected(true);failures=0;if(['idle','error','paired'].includes(r.data.phase))delay=6000;}
+    else{failures++;setConnected(false);const limited=/too many requests|\b429\b/i.test(r.message||'');delay=limited?30000:Math.min(30000,3000*2**Math.min(failures,3));setPollError(limited?'ELIX API rate limit reached. Status checks are backing off; do not submit another code.':'Local backend status unavailable. Reconnecting without repeating your authorization.');}
+   }catch{if(active&&epoch===requestEpoch.current){failures++;setConnected(false);setPollError('Local backend disconnected. Reconnecting without repeating your authorization.');delay=Math.min(30000,3000*2**Math.min(failures,3));}}
+   finally{if(active)timer=setTimeout(poll,delay);}
+  };
   void poll();const clock=setInterval(()=>setNow(Date.now()),500);
   return()=>{active=false;clearTimeout(timer);clearInterval(clock);};
  },[localDesktopMode]);
  useEffect(()=>{setAnswer('');},[state?.field,state?.phase]);
  const action=async(kind:'start'|'password'|'cancel'|'register')=>{
-  if(busy)return;setBusy(true);setError('');
+  if(busy||!connected)return;requestEpoch.current++;setBusy(true);setError('');
   try{
-   const r=await apiPost(api+'/'+kind,kind==='start'?{consent,write:false}:kind==='password'?{field:state?.field,answer}:kind==='register'?{consent:true}:{});
+   const r=await apiPost<ApiResponse<State>>(api+'/'+kind,kind==='start'?{consent,write:false}:kind==='password'?{field:state?.field,answer}:kind==='register'?{consent:true}:{});
    if(!r.success){setError(r.message||'Setup request failed.');return;}
+   if(kind==='password'&&r.data)setState(r.data);
    if(kind==='start'){autoRegister.current=false;setState(s=>s?{...s,phase:'preparing',message:'Preparing local connector…',qrText:undefined}:s);}
    if(kind==='register')triggerRefresh();
-  }catch{setError('Setup request failed.');}
-  finally{setAnswer('');setBusy(false);}
+  }catch{setError('Setup request could not be confirmed. Check the status before submitting again.');}
+  finally{requestEpoch.current++;setAnswer('');setBusy(false);}
  };
  useEffect(()=>{
-  if(state?.phase==='paired'&&consent&&!server&&!busy&&!autoRegister.current){
+  if(state?.phase==='paired'&&consent&&connected&&!server&&!busy&&!autoRegister.current){
    autoRegister.current=true;void action('register');
   }
- },[state?.phase,consent,server,busy]);
+ },[state?.phase,consent,server,busy,connected]);
  if(!localDesktopMode)return <section className="hub-card p-4">Telegram pairing is available in local desktop mode only.</section>;
  const running=!!state&&['preparing','prompt','pairing','saving'].includes(state.phase);
  const qr=state?.phase==='pairing'&&state.qrText&&state.qrExpiresAt&&state.qrExpiresAt>now?state.qrText:undefined;
@@ -53,15 +67,16 @@ export default function TelegramSetup(){
    <p className="text-sm">One-time app registration is handled locally through the community CLI. You may need to enter your phone number and Telegram registration code here, then scan a QR. New sessions initially expose read-only access; writes are not enabled in this build.</p>
    {state&&!state.supported&&state.phase!=='paired'&&<p role="alert">Requires x64 Windows and the existing ELIX Node runtime (22.19+ or 24+).</p>}
    {state?.phase!=='paired'&&<><label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={consent} disabled={running||busy} onChange={e=>setConsent(e.target.checked)}/>I authorize this local third-party connector to access my Telegram account, subject to Telegram's terms and the permitted scope.</label>
-   <div className="flex gap-2"><button className="hub-btn primary" disabled={!state?.supported||!consent||running||busy} onClick={()=>void action('start')}>Set up and pair</button><button className="hub-btn ghost" disabled={!running||busy} onClick={()=>void action('cancel')}>Cancel setup</button></div></>}
+   <div className="flex gap-2"><button className="hub-btn primary" disabled={!connected||!state?.supported||!consent||running||busy} onClick={()=>void action('start')}>Set up and pair</button><button className="hub-btn ghost" disabled={!connected||!running||busy} onClick={()=>void action('cancel')}>Cancel setup</button></div></>}
    <p role="status">{state?.message||'Checking local backend…'}</p>
-   {state?.phase==='prompt'&&state.field&&<form onSubmit={e=>{e.preventDefault();void action('password');}} className="space-y-2"><label className="block text-sm">{state.field==='phone'?'Phone number with country code':state.field==='code'?'Registration verification code':'Two-step verification password'}<input className="hub-input w-full" type={state.field==='phone'?'tel':'password'} autoComplete="off" value={answer} onChange={e=>setAnswer(e.target.value)}/></label><p className="elix-catalog-note">Enter this only in your local ELIX application, never in an AI chat.</p><button type="submit" className="hub-btn primary" disabled={busy||!answer}>Continue</button></form>}
+   {state?.phase==='prompt'&&state.field&&<form onSubmit={e=>{e.preventDefault();void action('password');}} className="space-y-2"><label className="block text-sm">{state.field==='phone'?'Phone number with country code':state.field==='code'?'Registration verification code':'Two-step verification password'}<input className="hub-input w-full" type={state.field==='phone'?'tel':'password'} autoComplete="off" value={answer} onChange={e=>setAnswer(e.target.value)}/></label><p className="elix-catalog-note">Enter this only in your local ELIX application, never in an AI chat.</p><button type="submit" className="hub-btn primary" disabled={!connected||busy||!answer}>Continue</button></form>}
   </div>
   <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">2. Scan the QR</h3><p className="text-sm">Telegram → Settings → Devices → Link Desktop Device.</p>
   {qr?<pre aria-label="Live Telegram login QR code" style={{display:'inline-block',padding:16,background:'white',color:'black',fontFamily:'Consolas, monospace',fontSize:16,lineHeight:1,whiteSpace:'pre',letterSpacing:0,maxWidth:'100%',overflow:'auto'}}>{qr}</pre>:state?.phase==='paired'?<p>Live account verification completed.</p>:<p className="elix-catalog-note">The real QR code appears here after registration.</p>}
   </div>
-  <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">3. Enable MCP tools</h3><p>ELIX registers one private MCP server when the account is verified. You can retry registration if automatic setup fails.</p><button className="hub-btn primary" disabled={busy||state?.phase!=='paired'} onClick={()=>void action('register')}>Add Telegram MCP server</button></div>
+  <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">3. Enable MCP tools</h3><p>ELIX registers one private MCP server when the account is verified. You can retry registration if automatic setup fails.</p><button className="hub-btn primary" disabled={!connected||busy||state?.phase!=='paired'} onClick={()=>void action('register')}>Add Telegram MCP server</button></div>
   </>}
+  {pollError&&<p role="status">{pollError}</p>}
   {error&&<p role="alert">{error}</p>}
   <p className="elix-catalog-note">The new connector stores its local session and configuration under ELIX data using its own storage mechanism. Do not share these files. Revoke access in Telegram Settings → Devices. A saved session is not proof that MCP tool discovery succeeded.</p>
  </section>;

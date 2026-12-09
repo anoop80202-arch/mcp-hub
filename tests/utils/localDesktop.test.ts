@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { isLocalDesktopModeEnabled, isLocalDesktopRequest, isLocalDesktopTransport } from '../../src/utils/localDesktop.js';
+import { isLocalDesktopModeEnabled, isLocalDesktopRequest, isLocalDesktopTransport, isLocalTelegramStatusPoll } from '../../src/utils/localDesktop.js';
 
 const env = { ELIX_LOCAL_DESKTOP: 'true', MCPHUB_HOST: '127.0.0.1', PORT: '3000', NODE_ENV: 'development' };
 const request = (headers: Request['headers'] = {}, remoteAddress = '127.0.0.1', localAddress = '127.0.0.1') => ({
@@ -35,4 +35,14 @@ describe('ELIX local desktop request policy', () => {
     expect(isLocalDesktopTransport(crossSite, env)).toBe(true);
     expect(isLocalDesktopRequest(crossSite, env)).toBe(false);
   });
+});
+
+test('only local read-only Telegram status gets a separate bounded budget',()=>{
+ const poll={...request(),method:'GET',path:'/integrations/telegram'};
+ expect(isLocalTelegramStatusPoll(poll,env)).toBe(true);
+ expect(isLocalTelegramStatusPoll({...poll,method:'POST'},env)).toBe(false);
+ expect(isLocalTelegramStatusPoll({...poll,path:'/integrations/telegram/password'},env)).toBe(false);
+ expect(isLocalTelegramStatusPoll({...poll,...request({origin:'https://evil.example'})},env)).toBe(false);
+ expect(isLocalTelegramStatusPoll({...poll,...request({'sec-fetch-site':'cross-site'})},env)).toBe(false);
+ expect(isLocalTelegramStatusPoll(poll,{...env,ELIX_LOCAL_DESKTOP:'false'})).toBe(false);
 });

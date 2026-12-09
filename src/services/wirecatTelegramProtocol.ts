@@ -32,3 +32,19 @@ export function validWirecatAnswer(field:TelegramPrompt,answer:unknown):answer i
 export function wirecatNodeSupported(version:string):boolean{
  const m=/^v?(\d+)\.(\d+)\./.exec(version);return !!m&&(Number(m[1])>=24||(Number(m[1])===22&&Number(m[2])>=19));
 }
+
+// Upstream errors may contain private account details. Only fixed, known categories leave the worker.
+export function wirecatErrorCategory(line:string):string|undefined {
+ if(line.length>65536)return;
+ try{
+  const err=JSON.parse(line)?.error;
+  if(!err||typeof err!=='object')return;
+  const code=err.code;
+  if(typeof code==='string'&&['rate_limited','authentication_error','provider_error','invalid_response','validation_error','permission_error','network_error','timeout','configuration_error'].includes(code))return code;
+  // Some releases use numeric codes and dotted reasons. Match only the known category, never echo raw data.
+  const reason=typeof err.reason==='string'?err.reason:'';
+  if(/(?:^|[._])(?:rate_limited|flood_wait)(?:$|[._])/.test(reason))return 'rate_limited';
+  if(/(?:^|[._])(?:authentication_error|invalid_code|code_expired)(?:$|[._])/.test(reason))return 'authentication_error';
+  return 'provider_error';
+ }catch{return;}
+}

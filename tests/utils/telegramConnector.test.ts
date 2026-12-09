@@ -44,3 +44,11 @@ test('automatic registration accepts only expected local prompts and fresh QR ev
  expect(wirecatNodeSupported('v22.18.0')).toBe(false);
  expect(isManagedTelegram({id:'github:https://github.com/wirecatlabs/tg-cli'})).toBe(true);
 });
+
+import {wirecatErrorCategory} from '../../src/services/wirecatTelegramProtocol.js';
+test('provider diagnostics contain only fixed categories, never login secrets',()=>{
+ expect(wirecatErrorCategory(JSON.stringify({error:{code:'authentication_error',message:'private data'}}))).toBe('authentication_error');
+ expect(wirecatErrorCategory(JSON.stringify({error:{code:'rate_limited',message:'private data'}}))).toBe('rate_limited');
+ expect(wirecatErrorCategory(JSON.stringify({error:{code:'unexpected secret',message:'private data'}}))).toBe('provider_error');
+ expect(wirecatErrorCategory('arbitrary terminal output')).toBeUndefined();
+});

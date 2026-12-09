@@ -50,3 +50,8 @@ export const localDesktopGuard: RequestHandler = (req, res, next) => {
   }
   res.status(403).json({ success: false, message: 'ELIX MCP Hub accepts local desktop requests only' });
 };
+
+// Only this bounded, read-only, loopback status endpoint gets a separate request budget.
+// Authentication and the local desktop guard still apply; POSTs never qualify.
+export const isLocalTelegramStatusPoll = (req: LocalRequest & Pick<Request, 'method'|'path'>, env = process.env): boolean =>
+  req.method === 'GET' && req.path === '/integrations/telegram' && isLocalDesktopRequest(req, env);

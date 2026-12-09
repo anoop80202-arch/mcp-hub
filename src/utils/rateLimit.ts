@@ -2,6 +2,7 @@ import rateLimit from 'express-rate-limit';
 import type { Request, Response } from 'express';
 import dotenv from 'dotenv';
 import { logger } from './logger.js';
+import { isLocalTelegramStatusPoll } from './localDesktop.js';
 
 // Self-contained so the limits below do not depend on this module being
 // evaluated after src/config, which also loads the environment.
@@ -97,7 +98,11 @@ export const templateRateLimiter = createStandardRateLimiter({
 export const authenticatedRouteRateLimiter = createStandardRateLimiter({
   windowMs: envInt('API_RATE_LIMIT_WINDOW_MS', MINUTES_15),
   max: envLimit('API_RATE_LIMIT_MAX', 600),
+  skip: (req) => isLocalTelegramStatusPoll(req),
 });
+
+// Keep status polling bounded separately so waiting for a QR or OTP cannot consume the action budget.
+export const telegramStatusRateLimiter = createStandardRateLimiter({ windowMs: MINUTE_1, max: 60 });
 
 // Rate-limit gate mounted ahead of the shared `/api` authorization middleware
 // in src/middlewares/index.ts. Without it, failed-auth requests answer 401
@@ -110,6 +115,7 @@ export const apiAuthGateRateLimiter = createStandardRateLimiter({
   windowMs: envInt('API_RATE_LIMIT_WINDOW_MS', MINUTES_15),
   max: envLimit('API_RATE_LIMIT_MAX', 600),
   skip: async (req) => {
+    if (isLocalTelegramStatusPoll(req)) return true;
     const { getBetterAuthRuntimeConfig, isApiAuthExemptPath } = await import(
       '../services/betterAuthConfig.js'
     );
