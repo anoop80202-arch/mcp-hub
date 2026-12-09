@@ -6,13 +6,13 @@ import {apiGet,apiPost,type ApiResponse} from '@/utils/fetchInterceptor';
 import AppIcon from '@/components/AppIcon';
 import McpVerification,{configuredCheck} from '@/components/McpVerification';
 
-type State={phase:string;message:string;qr?:string;qrExpiresAt?:number;supported:boolean};
+type State={phase:string;message:string;qr?:string;qrExpiresAt?:number;supported:boolean;applicationConfigured:boolean};
 const api='/integrations/telegram';
 export default function TelegramSetup(){
  const {localDesktopMode}=useAuth();
  const {allServers,triggerRefresh}=useServerContext();
  const [state,setState]=useState<State>();
- const [apiId,setApiId]=useState(''),[apiHash,setApiHash]=useState(''),[password,setPassword]=useState('');
+ const [password,setPassword]=useState('');
  const [consent,setConsent]=useState(false),[write,setWrite]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [now,setNow]=useState(Date.now());
  const server=allServers.find(s=>/^(?:telegram|chigwell[-_]telegram)(?:[-_].*)?$/i.test(s.name)||/^https:\/\/github\.com\/chigwell\/telegram-mcp(?:\.git)?\/?$/i.test(s.config?.repositoryUrl||''));
@@ -26,9 +26,9 @@ export default function TelegramSetup(){
  const action=async(kind:'start'|'password'|'cancel'|'register')=>{
    if(busy)return;setBusy(true);setError('');
    try{
-     const r=await apiPost(api+'/'+kind,kind==='start'?{apiId,apiHash,consent,write}:kind==='password'?{password}:kind==='register'?{consent:true}:{});
+     const r=await apiPost(api+'/'+kind,kind==='start'?{consent,write}:kind==='password'?{password}:kind==='register'?{consent:true}:{});
      if(!r.success){setError(r.message||'Setup request failed.');return;}
-     if(kind==='start'){setApiId('');setApiHash('');setState(s=>s?{...s,phase:'preparing',message:'Preparing local connector…',qr:undefined}:s);}
+     if(kind==='start'){setState(s=>s?{...s,phase:'preparing',message:'Preparing local connector…',qr:undefined}:s);}
      if(kind==='register')triggerRefresh();
    }catch{setError('Setup request failed.');}
    finally{setPassword('');setBusy(false);}
@@ -44,13 +44,13 @@ export default function TelegramSetup(){
   {server?<div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><p>Existing Telegram connector · {server.status} · {enabled}/{server.tools?.length||0} tools enabled</p><McpVerification baseline={configuredCheck(server)} server={server}/><Link to="/servers" className="hub-btn primary">Manage existing server</Link><p className="elix-catalog-note">No duplicate connector is created.</p></div>:<>
   <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3">
    <h3 className="font-medium">1. Prepare and authorize</h3>
-   <p className="text-sm">Telegram requires your own API ID and API hash from <a href="https://my.telegram.org/apps" target="_blank" rel="noreferrer" className="underline">my.telegram.org/apps</a>. ELIX downloads pinned source and prepares Python privately on x64 Windows. Your session is encrypted using Windows DPAPI.</p>
+   <p className="text-sm">ELIX manages the connector runtime and application configuration. You only authorize your own account by scanning a QR code. The linked session is encrypted using Windows DPAPI.</p>
    {state&&!state.supported&&<p role="alert">This setup currently supports x64 Windows only.</p>}
-   {state?.phase!=='paired'&&<><label className="block text-sm">API ID<input className="hub-input w-full" autoComplete="off" inputMode="numeric" value={apiId} disabled={running||busy} onChange={e=>setApiId(e.target.value)}/></label>
-   <label className="block text-sm">API hash<input className="hub-input w-full" type="password" autoComplete="off" value={apiHash} disabled={running||busy} onChange={e=>setApiHash(e.target.value)}/></label>
+   {state&&!state.applicationConfigured&&!running&&state.phase!=='paired'&&<div role="status" className="hub-card p-3 space-y-2"><strong>Direct connector not ready</strong><p className="text-sm">ELIX's Telegram application registration has not been provisioned. No personal API credentials are required from you. You can use Telegram Web directly for now; AI browser control is not yet connected to this gateway.</p><a href="https://web.telegram.org/" target="_blank" rel="noreferrer" className="hub-btn primary">Open Telegram Web</a></div>}
+   {state?.phase!=='paired'&&<>
    <label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={consent} disabled={running||busy} onChange={e=>setConsent(e.target.checked)}/>I authorize the local community connector to access my Telegram account and process my messages.</label>
    <label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={write} disabled={running||busy} onChange={e=>setWrite(e.target.checked)}/>Also enable everyday write tools (send, reply, forward, edit, pin, react, drafts and polls). Otherwise only selected read tools are exposed.</label>
-   <div className="flex gap-2"><button className="hub-btn primary" disabled={!state?.supported||!consent||running||busy||!apiId||!apiHash} onClick={()=>void action('start')}>Set up and pair</button><button className="hub-btn ghost" disabled={!running||busy} onClick={()=>void action('cancel')}>Cancel setup</button></div></>}
+   <div className="flex gap-2"><button className="hub-btn primary" disabled={!state?.supported||!state.applicationConfigured||!consent||running||busy} onClick={()=>void action('start')}>Set up and pair</button><button className="hub-btn ghost" disabled={!running||busy} onClick={()=>void action('cancel')}>Cancel setup</button></div></>}
    <p role="status">{state?.message||'Checking local backend…'}</p>
   </div>
   <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">2. Link your phone</h3>

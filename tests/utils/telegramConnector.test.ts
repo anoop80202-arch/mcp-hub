@@ -14,3 +14,17 @@ test('explicit consent and developer credentials required',()=>{
  expect(isTelegramServer({name:'telegram'})).toBe(true);
  expect(isTelegramServer({name:'other',repositoryUrl:'https://github.com/chigwell/telegram-mcp.git'})).toBe(true);
 });
+
+import {parseTelegramApplication,validTelegramPairConsent} from '../../src/services/telegramApplicationConfig.js';
+test('normal login sends only consent and write permission',()=>{
+ expect(validTelegramPairConsent({consent:true,write:false})).toBe(true);
+ expect(validTelegramPairConsent({consent:true,write:true,apiId:'123',apiHash:'a'.repeat(32)})).toBe(false);
+ expect(validTelegramPairConsent({consent:false,write:false})).toBe(false);
+ expect(validTelegramPairConsent(null)).toBe(false);
+});
+test('developer application registration validates without a fabricated default',()=>{
+ expect(parseTelegramApplication(undefined)).toBeUndefined();
+ expect(parseTelegramApplication({apiId:'0',apiHash:'a'.repeat(32)})).toBeUndefined();
+ expect(parseTelegramApplication({apiId:12345,apiHash:'a'.repeat(32)})).toEqual({apiId:'12345',apiHash:'a'.repeat(32)});
+ expect(parseTelegramApplication({apiId:12345,apiHash:'invalid'})).toBeUndefined();
+});

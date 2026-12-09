@@ -9,6 +9,7 @@ import { getSettingsPath } from '../config/index.js';
 import type { ServerConfig } from '../types/index.js';
 import { TELEGRAM_REVISION, TELEGRAM_REPOSITORY, TELEGRAM_SOURCE_BLOBS } from './telegramSourceManifest.js';
 import { TELEGRAM_WORKER } from './telegramWorkerSource.js';
+import { readTelegramApplication } from './telegramApplicationConfig.js';
 
 type Phase = 'idle'|'preparing'|'pairing'|'password'|'saving'|'paired'|'error';
 interface State {phase:Phase;message:string;qr?:string;qrExpiresAt?:number}
@@ -72,11 +73,13 @@ export function validTelegramCredentials(body:unknown):body is PairRequest & {co
  const b=body as Record<string,unknown>;
  return b.consent===true&&typeof b.apiId==='string'&&/^[1-9]\d{0,9}$/.test(b.apiId)&&Number(b.apiId)<=2147483647&&typeof b.apiHash==='string'&&/^[0-9a-f]{32}$/i.test(b.apiHash)&&typeof b.write==='boolean';
 }
-export function telegramSetupState():State & {supported:boolean}{
+export function telegramSetupState():State & {supported:boolean;applicationConfigured:boolean}{
  const supported=process.platform==='win32'&&process.arch==='x64';
- if(!controller&&saved())return {phase:'paired',message:'Local encrypted session saved. Configure the server and test the live connection.',supported};
- if(state.qrExpiresAt&&Date.now()>=state.qrExpiresAt)return {...state,qr:undefined,supported};
- return {...state,supported};
+ const applicationConfigured=!!readTelegramApplication();
+ if(!controller&&saved())return {phase:'paired',message:'Local encrypted session saved. Configure the server and test the live connection.',supported,applicationConfigured};
+ if(!controller&&!applicationConfigured)return {phase:'idle',message:'Direct Telegram connector unavailable: ELIX application registration has not been provisioned.',supported,applicationConfigured};
+ if(state.qrExpiresAt&&Date.now()>=state.qrExpiresAt)return {...state,qr:undefined,supported,applicationConfigured};
+ return {...state,supported,applicationConfigured};
 }
 export function telegramConfig():ServerConfig|undefined{
  if(controller||!saved())return undefined;
