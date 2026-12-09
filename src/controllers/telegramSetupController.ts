@@ -1,9 +1,10 @@
 import type { Request, Response } from 'express';
 import { getServerDao } from '../dao/DaoFactory.js';
 import { isLocalDesktopRequest } from '../utils/localDesktop.js';
-import { telegramSetupState, startTelegramSetup, submitTelegramPassword, cancelTelegramSetup, telegramConfig, isTelegramServer } from '../services/telegramSetup.js';
+import { telegramSetupState, cancelTelegramSetup, telegramConfig, isTelegramServer } from '../services/telegramSetup.js';
 import { createServer } from './serverController.js';
-import { readTelegramApplication, validTelegramPairConsent } from '../services/telegramApplicationConfig.js';
+import { validTelegramPairConsent } from '../services/telegramApplicationConfig.js';
+import {wirecatTelegramState,startWirecatTelegram,answerWirecatTelegram,cancelWirecatTelegram,wirecatTelegramConfig} from '../services/wirecatTelegramSetup.js';
 
 function local(req:Request,res:Response):boolean{
  res.set('Cache-Control','no-store');
@@ -12,24 +13,24 @@ function local(req:Request,res:Response):boolean{
 }
 let registering=false;
 async function duplicate(){return (await getServerDao().findAll()).some(isTelegramServer);}
-export function telegramStatus(req:Request,res:Response){if(local(req,res))res.json({success:true,data:telegramSetupState()});}
+function currentState(){const legacy=telegramSetupState();return legacy.phase==='paired'?{...legacy,provider:'chigwell'}:wirecatTelegramState();}
+export function telegramStatus(req:Request,res:Response){if(local(req,res))res.json({success:true,data:currentState()});}
 export async function telegramStart(req:Request,res:Response){
  if(!local(req,res))return;
  if(!validTelegramPairConsent(req.body)){res.status(400).json({success:false,message:'Account consent and tool permissions are required.'});return;}
- const app=readTelegramApplication();
- if(!app){res.status(409).json({success:false,message:'ELIX Telegram application registration is not provisioned. Telegram Web is available for manual use.'});return;}
+ if(req.body.write){res.status(400).json({success:false,message:'New WireCat sessions start read-only. Write permissions are not enabled in this build.'});return;}
  try{
    if(await duplicate()||registering){res.status(409).json({success:false,message:'A Telegram connector already exists. Manage it in Servers first.'});return;}
-   if(!startTelegramSetup({...app,write:req.body.write})){res.status(409).json({success:false,message:'Setup is busy, already paired, or unsupported.'});return;}
+   if(currentState().phase==='paired'||!startWirecatTelegram()){res.status(409).json({success:false,message:'Setup is busy, already paired, or unsupported.'});return;}
    res.status(202).json({success:true});
  }catch{res.status(500).json({success:false,message:'Could not start Telegram setup.'});}
 }
 export function telegramPassword(req:Request,res:Response){
  if(!local(req,res))return;
- if(!submitTelegramPassword(req.body?.password)){res.status(409).json({success:false,message:'No password challenge is pending.'});return;}
+ if(!answerWirecatTelegram(req.body?.field,req.body?.answer)){res.status(409).json({success:false,message:'No matching registration prompt is pending, or the answer is invalid.'});return;}
  res.json({success:true});
 }
-export function telegramCancel(req:Request,res:Response){if(local(req,res)){cancelTelegramSetup();res.json({success:true});}}
+export function telegramCancel(req:Request,res:Response){if(local(req,res)){cancelWirecatTelegram();cancelTelegramSetup();res.json({success:true});}}
 export async function telegramRegister(req:Request,res:Response){
  if(!local(req,res))return;
  if(req.body?.consent!==true){res.status(400).json({success:false,message:'Connector consent required.'});return;}
@@ -37,7 +38,7 @@ export async function telegramRegister(req:Request,res:Response){
  registering=true;
  try{
    if(await duplicate()){res.status(409).json({success:false,message:'A Telegram connector already exists. No duplicate was added.'});return;}
-   const config=telegramConfig();
+   const config=telegramConfig()??wirecatTelegramConfig();
    if(!config){res.status(409).json({success:false,message:'Complete pairing before registering.'});return;}
    req.body={name:'telegram',config};await createServer(req,res);
  }catch{if(!res.headersSent)res.status(500).json({success:false,message:'Could not register Telegram.'});}

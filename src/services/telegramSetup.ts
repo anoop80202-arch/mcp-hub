@@ -122,5 +122,5 @@ export function submitTelegramPassword(value:unknown):boolean{
 }
 export function cancelTelegramSetup(){controller?.abort();}
 export function isTelegramServer(record:{name:string;repositoryUrl?:string}):boolean{
- return /^(?:telegram|chigwell[-_]telegram)(?:[-_].*)?$/i.test(record.name)||/^https:\/\/github\.com\/chigwell\/telegram-mcp(?:\.git)?\/?$/i.test(record.repositoryUrl||'');
+ return /^(?:telegram|chigwell[-_]telegram)(?:[-_].*)?$/i.test(record.name)||/^https:\/\/github\.com\/chigwell\/telegram-mcp(?:\.git)?\/?$/i.test(record.repositoryUrl||'')||/^https:\/\/github\.com\/WireCatLabs\/tg-cli(?:\.git)?\/?$/i.test(record.repositoryUrl||'');
 }

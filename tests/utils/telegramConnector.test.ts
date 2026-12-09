@@ -28,3 +28,19 @@ test('developer application registration validates without a fabricated default'
  expect(parseTelegramApplication({apiId:12345,apiHash:'a'.repeat(32)})).toEqual({apiId:'12345',apiHash:'a'.repeat(32)});
  expect(parseTelegramApplication({apiId:12345,apiHash:'invalid'})).toBeUndefined();
 });
+
+import {parseWirecatTelegramEvent,validWirecatAnswer,wirecatNodeSupported} from '../../src/services/wirecatTelegramProtocol.js';
+test('automatic registration accepts only expected local prompts and fresh QR events',()=>{
+ expect(parseWirecatTelegramEvent('{"event":"needs","field":"phone"}')).toEqual({kind:'prompt',field:'phone'});
+ expect(parseWirecatTelegramEvent('{"event":"needs","field":"code"}')).toEqual({kind:'prompt',field:'code'});
+ expect(parseWirecatTelegramEvent('{"event":"needs","field":"api_hash"}')).toEqual({kind:'unsupported'});
+ expect(parseWirecatTelegramEvent('{"event":"open_url","url":"https://example.com"}')).toEqual({kind:'unsupported'});
+ const expiresAt=Date.now()+60000;
+ expect(parseWirecatTelegramEvent(JSON.stringify({event:'qr',qr:{text:'██\n██',expires_at:new Date(expiresAt).toISOString()}}))).toEqual({kind:'qr',text:'██\n██',expiresAt});
+ expect(parseWirecatTelegramEvent(JSON.stringify({event:'qr',qr:{text:'██',expires_at:'2000-01-01T00:00:00Z'}}))).toBeUndefined();
+ expect(validWirecatAnswer('phone','+919876543210')).toBe(true);
+ expect(validWirecatAnswer('code','12345\n123')).toBe(false);
+ expect(wirecatNodeSupported('v22.19.0')).toBe(true);
+ expect(wirecatNodeSupported('v22.18.0')).toBe(false);
+ expect(isManagedTelegram({id:'github:https://github.com/wirecatlabs/tg-cli'})).toBe(true);
+});
