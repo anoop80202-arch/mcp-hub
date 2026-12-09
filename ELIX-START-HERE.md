@@ -23,7 +23,7 @@ Use the existing `Start ELIX Connect.cmd` to run both the backend at port 3000 a
 
 ## Everyday community integrations
 
-MCP Store → Third-party includes the existing WhatsApp setup and actionable Reddit (keyless archive, pinned npm package) and X (PostOnce hosted service) presets. Review and consent to a connector before it is configured. Existing server controls report actual connection status and tool discovery, not assumed availability. Telegram, Discord, Instagram, YouTube and email remain pending managed-runtime or secure authorization implementation. No new application is automatically installed or account accessed.
+MCP Store → Third-party includes the existing WhatsApp setup and actionable Reddit (keyless archive, pinned npm package) and X (PostOnce hosted service) presets. Review and consent to a connector before it is configured. Existing server controls report actual connection status and tool discovery, not assumed availability. Telegram has a guided x64 Windows setup via Third-party or the selected chigwell/telegram-mcp catalog entry. It downloads pinned source and a digest-checked UV binary, uses locked dependencies and private Python, requires your Telegram developer API ID/hash, supports QR and two-step verification, and saves credentials using current-user Windows DPAPI. The registered server exposes a curated read tool set and optional everyday write tools. No live pairing or Windows runtime validation is claimed yet. Discord, Instagram, YouTube and email remain pending managed-runtime or secure authorization implementation. No new application is automatically installed or account accessed.
 
 ## MCP Store and WhatsApp pairing
 

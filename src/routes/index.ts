@@ -250,6 +250,7 @@ import {
 const router = express.Router();
 import { installedApps } from '../controllers/installedAppsController.js';
 import { localWhatsAppOnly, whatsappStatus, whatsappStart, whatsappStop, whatsappConfig } from '../controllers/whatsappSetupController.js';
+import { telegramStatus, telegramStart, telegramPassword, telegramCancel, telegramRegister } from '../controllers/telegramSetupController.js';
 
 const authenticatedRouter = express.Router();
 
@@ -370,6 +371,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.delete('/credentials/:name', updateMyCredential);
   authenticatedRouter.get('/oauth/approvals', listMyOAuthApprovals);
   authenticatedRouter.delete('/oauth/approvals/:approvalId', revokeMyOAuthApproval);
+  authenticatedRouter.get('/integrations/telegram', telegramStatus);
+  authenticatedRouter.post('/integrations/telegram/start', telegramStart);
+  authenticatedRouter.post('/integrations/telegram/password', telegramPassword);
+  authenticatedRouter.post('/integrations/telegram/cancel', telegramCancel);
+  authenticatedRouter.post('/integrations/telegram/register', telegramRegister);
   authenticatedRouter.get('/integrations/whatsapp', localWhatsAppOnly, whatsappStatus);
   authenticatedRouter.post('/integrations/whatsapp/start', localWhatsAppOnly, whatsappStart);
   authenticatedRouter.post('/integrations/whatsapp/stop', localWhatsAppOnly, whatsappStop);

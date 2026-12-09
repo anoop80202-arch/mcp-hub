@@ -27,6 +27,7 @@ import CursorPagination from '@/components/ui/CursorPagination';
 import HostedMarket from './HostedMarket';
 import VendorMarket from './VendorMarket';
 import WhatsAppSetup from './WhatsAppSetup';
+import TelegramSetup from './TelegramSetup';
 import WebCatalog from './WebCatalog';
 import InstalledAppsPage from './InstalledAppsPage';
 import PriorityCommunityIntegrations from './PriorityCommunityIntegrations';
@@ -424,7 +425,7 @@ export default function MarketPage() {
   const [query] = useSearchParams();
   const tab = query.get('tab');
   const {apps}=useInstalledApps();
-  const active = tab === 'registry' || tab === 'local' || tab === 'hosted' || tab === 'whatsapp' || tab === 'official' || tab === 'installed' || tab === 'organic' ? tab : query.has('entry') ? 'hosted' : 'web';
+  const active = tab === 'registry' || tab === 'local' || tab === 'hosted' || tab === 'whatsapp' || tab === 'telegram' || tab === 'official' || tab === 'installed' || tab === 'organic' ? tab : query.has('entry') ? 'hosted' : 'web';
 
   if (serverName) return <LegacyMarket />;
   const showHostedDetail = active === 'hosted' && query.has('entry');
@@ -442,10 +443,10 @@ export default function MarketPage() {
         MCP Store
       </h1>
       {!showHostedDetail && <p className="elix-catalog-note mb-5">Discover and connect MCP servers to your ELIX agent.</p>}
-      {!showHostedDetail&&<nav aria-label={t('nav.market')} className="mcp-store-tabs">{tabs.map(({id,href,label})=><Link key={id} to={href} className="mcp-store-tab" aria-current={id===active||(id==='local'&&(active==='whatsapp'||active==='organic'))?'page':undefined}>{label}</Link>)}</nav>}
-      {active === 'web' ? <WebCatalog key="explore" /> : active === 'organic' ? <PriorityCommunityIntegrations /> : active === 'installed' ? <InstalledAppsPage /> : active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : <>
+      {!showHostedDetail&&<nav aria-label={t('nav.market')} className="mcp-store-tabs">{tabs.map(({id,href,label})=><Link key={id} to={href} className="mcp-store-tab" aria-current={id===active||(id==='local'&&(active==='whatsapp'||active==='telegram'||active==='organic'))?'page':undefined}>{label}</Link>)}</nav>}
+      {active === 'web' ? <WebCatalog key="explore" /> : active === 'organic' ? <PriorityCommunityIntegrations /> : active === 'installed' ? <InstalledAppsPage /> : active === 'official' ? <VendorMarket /> : active === 'hosted' ? <HostedMarket /> : active === 'whatsapp' ? <WhatsAppSetup /> : active === 'telegram' ? <TelegramSetup /> : <>
         {active === 'local' && <section className="hub-card p-4 mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><AppIcon name="WhatsApp" size={40}/><div><h2 className="font-medium">WhatsApp · community integration</h2><p className="elix-catalog-note">Guided setup, mobile QR pairing and local MCP tools.</p></div></div><Link to="/market?tab=whatsapp" className="hub-btn primary">{apps.some(a=>a.id==='whatsapp'&&a.presence==='detected')?'Set up WhatsApp':'View WhatsApp'}</Link></section>}
-        {active==='local'?<><PriorityCommunityIntegrations/><WebCatalog key="community" mode="community"/></>:<LegacyMarket />}
+        {active==='local'?<><section className="hub-card p-4 mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><AppIcon name="Telegram" size={40}/><div><h2 className="font-medium">Telegram · community integration</h2><p className="elix-catalog-note">Private Windows runtime, QR pairing and everyday tools.</p></div></div><Link to="/market?tab=telegram" className="hub-btn primary">Set up Telegram</Link></section><PriorityCommunityIntegrations/><WebCatalog key="community" mode="community"/></>:<LegacyMarket />}
       </>}
     </div>
   );
