@@ -12,3 +12,7 @@ The pinned local WireCat connector is intentionally read-only for new ELIX sessi
 6. Verify local restart preserves the authorized profile and does not require new registration.
 
 Do not label a command as live-tested from a CLI help check or a catalogue result. Account access and any later write permissions need separate verification and compliance with Telegram's terms.
+
+## Registration failure before QR
+
+AUTH_PHONE_SUBMITTED / exit 11 / provider_error is consistent with the pinned upstream registration parser receiving a response other than the expected random_hash. It does not identify the exact provider response and is not proof of a new rate limit. ELIX now captures only allowlisted registration hints from either CLI output stream. Raw messages, page titles, phone numbers, codes, and credentials are not exposed or stored. No automatic retry or provider restriction bypass. This diagnostic update is not proof that Telegram accepts registration.

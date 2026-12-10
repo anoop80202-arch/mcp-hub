@@ -52,3 +52,16 @@ test('provider diagnostics contain only fixed categories, never login secrets',(
  expect(wirecatErrorCategory(JSON.stringify({error:{code:'unexpected secret',message:'private data'}}))).toBe('provider_error');
  expect(wirecatErrorCategory('arbitrary terminal output')).toBeUndefined();
 });
+
+import {wirecatRegistrationHint,wirecatRegistrationGuidance} from '../../src/services/wirecatTelegramProtocol.js';
+test('registration response diagnostics are specific but never expose raw provider data',()=>{
+ const error=(message:string,code='provider_error')=>JSON.stringify({error:{code,message}});
+ expect(wirecatRegistrationHint(error('my.telegram.org: (empty answer)'))).toBe('REGISTRATION_EMPTY_RESPONSE');
+ expect(wirecatRegistrationHint(error('my.telegram.org: Invalid phone number +919999999999'))).toBe('REGISTRATION_PHONE_REJECTED');
+ expect(wirecatRegistrationHint(error('my.telegram.org: it answered with the page "private title"'))).toBe('REGISTRATION_UNEXPECTED_PAGE');
+ expect(wirecatRegistrationHint(error('my.telegram.org: Access denied'))).toBe('REGISTRATION_ACCESS_RESTRICTED');
+ expect(wirecatRegistrationHint(error('my.telegram.org: Too many attempts','rate_limited'))).toBe('REGISTRATION_RATE_LIMIT');
+ expect(wirecatRegistrationHint(error('my.telegram.org: private token abcdef'))).toBe('REGISTRATION_UNRECOGNIZED_RESPONSE');
+ expect(wirecatRegistrationHint(error('unrelated private message'))).toBeUndefined();
+ expect(wirecatRegistrationGuidance('REGISTRATION_UNRECOGNIZED_RESPONSE')).not.toContain('abcdef');
+});

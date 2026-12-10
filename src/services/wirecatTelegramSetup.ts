@@ -6,7 +6,7 @@ import {createInterface} from 'node:readline';
 import {getSettingsPath} from '../config/index.js';
 import type {ServerConfig} from '../types/index.js';
 import {safeKeys,wrapperSource} from './wirecatTelegramWrapper.js';
-import {parseWirecatTelegramEvent,validWirecatAnswer,wirecatNodeSupported,wirecatErrorCategory,type TelegramPrompt} from './wirecatTelegramProtocol.js';
+import {parseWirecatTelegramEvent,validWirecatAnswer,wirecatNodeSupported,wirecatErrorCategory,wirecatRegistrationHint,wirecatRegistrationGuidance,type TelegramPrompt} from './wirecatTelegramProtocol.js';
 
 export const WIRECAT_REPOSITORY='https://github.com/WireCatLabs/tg-cli';
 const PACKAGE='@wirecat/tg-cli', VERSION='0.144.11', PROFILE='elix';
@@ -21,6 +21,7 @@ let state:State={phase:'idle',message:'Ready to register and pair without API-ke
 let job:AbortController|undefined;
 let child:ChildProcessWithoutNullStreams|undefined;
 let diagnostic='';
+let registrationHint:string|undefined;
 function publish(phase:State['phase'],message:string,extra:Partial<State>={}){state={phase,message,...extra};}
 
 const dirs=['config','state','cache'];
@@ -72,21 +73,29 @@ export function wirecatTelegramConfig():ServerConfig|undefined{
 }
 export function startWirecatTelegram():boolean{
  if(job||!supported()||wirecatTelegramState().phase==='paired')return false;
- const ac=new AbortController();job=ac;publish('preparing','Preparing local Telegram connector…');
+ const ac=new AbortController();job=ac;registrationHint=undefined;publish('preparing','Preparing local Telegram connector…');
  void(async()=>{
   let timer:ReturnType<typeof setTimeout>|undefined;
   try{
    await prepare(ac.signal);ac.signal.throwIfAborted();
    diagnostic='AUTH_START';publish('preparing','Starting automatic Telegram registration and QR login…');
    const proc=spawn(process.execPath,[entry(),PROFILE,'session','start','qr','--app','auto','--answer-stdin','--json','--timeout','15m'],{cwd:root(),env:safeEnv(),windowsHide:true,stdio:['pipe','pipe','pipe']});
-   child=proc;proc.stdin.on('error',()=>{});proc.stdout.resume();
+   child=proc;proc.stdin.on('error',()=>{});
    let unexpected=false;
    let providerError:string|undefined;
-   const lines=createInterface({input:proc.stderr});
-   lines.on('line',line=>{
+   const captureError=(line:string)=>{
     if(job!==ac||ac.signal.aborted)return;
     const category=wirecatErrorCategory(line);
     if(category)providerError=category;
+    const hint=wirecatRegistrationHint(line);
+    if(hint&&registrationHint!=='REGISTRATION_RATE_LIMIT')registrationHint=hint;
+   };
+   // CLI errors may be emitted on either stream; neither raw stream is retained.
+   const stdoutLines=createInterface({input:proc.stdout});stdoutLines.on('line',captureError);
+   const lines=createInterface({input:proc.stderr});
+   lines.on('line',line=>{
+    if(job!==ac||ac.signal.aborted)return;
+    captureError(line);
     const event=parseWirecatTelegramEvent(line);
     if(!event)return;
     if(event.kind==='unsupported'){unexpected=true;proc.kill();return;}
@@ -100,9 +109,12 @@ export function startWirecatTelegram():boolean{
    const result=new Promise<number|null>((resolve,reject)=>{proc.once('error',reject);proc.once('close',resolve);});
    ac.signal.addEventListener('abort',()=>proc.kill(),{once:true});
    timer=setTimeout(()=>ac.abort(),16*60*1000);
-   const code=await result;lines.close();child=undefined;ac.signal.throwIfAborted();
+   const code=await result;lines.close();stdoutLines.close();child=undefined;ac.signal.throwIfAborted();
    if(unexpected){publish('error','Provider requested an unsupported authorization step. No browser was opened by ELIX.');return;}
-   if(code!==0){diagnostic+=' / exit '+(code??'signal')+(providerError?' / '+providerError:'');throw Error('Registration or login failed');}
+   if(code!==0){
+    if(diagnostic==='AUTH_PHONE_SUBMITTED'&&!registrationHint)registrationHint=providerError==='rate_limited'?'REGISTRATION_RATE_LIMIT':'REGISTRATION_UNRECOGNIZED_RESPONSE';
+    diagnostic+=' / exit '+(code??'signal')+(providerError?' / '+providerError:'')+(registrationHint?' / '+registrationHint:'');throw Error('Registration or login failed');
+   }
    diagnostic='ACCOUNT_VERIFY';publish('saving','Checking the live Telegram account…');
    const response=JSON.parse(await run([entry(),PROFILE,'account','show','--hide-phone','--json'],root(),ac.signal,60000));
    const account=response?.item??response?.account??response;
@@ -111,7 +123,7 @@ export function startWirecatTelegram():boolean{
    await fs.writeFile(readyFile(),JSON.stringify({version:VERSION,verifiedAt:new Date().toISOString()}));
    publish('paired','Telegram account verified. Registering local MCP…');
   }catch{
-   publish(ac.signal.aborted?'idle':'error',ac.signal.aborted?'Pairing stopped. You may retry.':'Telegram setup failed at '+diagnostic+'. Node '+process.version+'. Share this diagnostic code only; do not share login codes or credentials.');
+   publish(ac.signal.aborted?'idle':'error',ac.signal.aborted?'Pairing stopped. You may retry.':'Telegram setup failed at '+diagnostic+'. Node '+process.version+'. '+(registrationHint?wirecatRegistrationGuidance(registrationHint)+' ':'')+'Share this diagnostic code only; do not share login codes or credentials.');
   }finally{if(timer)clearTimeout(timer);child=undefined;if(job===ac)job=undefined;}
  })();
  return true;

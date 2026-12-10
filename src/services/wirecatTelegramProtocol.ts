@@ -48,3 +48,35 @@ export function wirecatErrorCategory(line:string):string|undefined {
   return 'provider_error';
  }catch{return;}
 }
+
+// Do not expose the raw upstream message: the web response could contain account
+// identifiers, cookies, credentials, or arbitrary HTML. Map only fixed hints.
+export function wirecatRegistrationHint(line:string):string|undefined{
+ if(line.length>65536)return;
+ try{
+  const e=JSON.parse(line)?.error;
+  if(!e||typeof e!=='object')return;
+  const msg=typeof e.message==='string'?e.message:'';
+  const reason=typeof e.reason==='string'?e.reason:'';
+  if(e.code==='rate_limited'||/too many|flood.wait|retry after|rate.limit/i.test(msg+' '+reason))return 'REGISTRATION_RATE_LIMIT';
+  if(!msg.startsWith('my.telegram.org:'))return;
+  const answer=msg.slice('my.telegram.org:'.length).trim();
+  if(/^(?:\(empty answer\)|empty response)$/i.test(answer))return 'REGISTRATION_EMPTY_RESPONSE';
+  if(/(?:invalid|incorrect|wrong|unregistered|not registered)\s+(?:phone|number)|phone(?: number)?\s+(?:is\s+)?(?:invalid|incorrect|wrong|not registered)/i.test(answer))return 'REGISTRATION_PHONE_REJECTED';
+  if(/^it answered with the page "/i.test(answer))return 'REGISTRATION_UNEXPECTED_PAGE';
+  if(/\b(?:captcha|security check|access denied|forbidden|challenge)\b/i.test(answer))return 'REGISTRATION_ACCESS_RESTRICTED';
+  if(/\b(?:service unavailable|temporarily unavailable|internal server error|bad gateway)\b/i.test(answer))return 'REGISTRATION_SERVICE_UNAVAILABLE';
+  return 'REGISTRATION_UNRECOGNIZED_RESPONSE';
+ }catch{return;}
+}
+export function wirecatRegistrationGuidance(hint:string|undefined):string{
+ switch(hint){
+  case 'REGISTRATION_RATE_LIMIT':return 'Telegram is limiting registration requests. Stop retrying until Telegram permits another attempt.';
+  case 'REGISTRATION_PHONE_REJECTED':return 'Telegram rejected the phone number. Check the full international number including the + country code in the local app.';
+  case 'REGISTRATION_EMPTY_RESPONSE':return 'Telegram returned an empty registration response. No QR or account was created. Do not repeatedly retry.';
+  case 'REGISTRATION_UNEXPECTED_PAGE':return 'Telegram returned a web page instead of its expected registration response. The connector cannot complete this step automatically.';
+  case 'REGISTRATION_ACCESS_RESTRICTED':return 'Telegram restricted or challenged the registration request. ELIX will not bypass that restriction.';
+  case 'REGISTRATION_SERVICE_UNAVAILABLE':return 'Telegram registration service appears unavailable. Do not repeatedly retry.';
+  default:return 'Telegram did not return the expected registration response. The exact cause is unknown. No QR was issued; do not repeatedly retry.';
+ }
+}
