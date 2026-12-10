@@ -25,7 +25,7 @@ export function parseWirecatTelegramEvent(line:string):TelegramEvent|undefined{
 }
 export function validWirecatAnswer(field:TelegramPrompt,answer:unknown):answer is string{
  if(typeof answer!=='string'||!answer||answer.length>512||/[\r\n\x00]/.test(answer))return false;
- if(field==='phone')return /^\+?[0-9]{7,16}$/.test(answer);
+ if(field==='phone')return /^\+[1-9][0-9]{6,14}$/.test(answer);
  if(field==='code')return /^[a-z0-9]{3,32}$/i.test(answer);
  return true;
 }

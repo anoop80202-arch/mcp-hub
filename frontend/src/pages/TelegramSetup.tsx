@@ -37,10 +37,14 @@ export default function TelegramSetup(){
   return()=>{active=false;clearTimeout(timer);clearInterval(clock);};
  },[localDesktopMode]);
  useEffect(()=>{setAnswer('');},[state?.field,state?.phase]);
+ const cleanPhone=answer.trim().replace(/[\s()-]/g,'');
+ const phoneValid=/^\+[1-9][0-9]{6,14}$/.test(cleanPhone);
  const action=async(kind:'start'|'password'|'cancel'|'register')=>{
-  if(busy||!connected)return;requestEpoch.current++;setBusy(true);setError('');
+  if(busy||!connected)return;
+  if(kind==='password'&&state?.field==='phone'&&!phoneValid){setError('Enter an international phone number beginning with + and your country code. No request was sent to Telegram.');return;}
+  requestEpoch.current++;setBusy(true);setError('');
   try{
-   const r=await apiPost<ApiResponse<State>>(api+'/'+kind,kind==='start'?{consent,write:false}:kind==='password'?{field:state?.field,answer}:kind==='register'?{consent:true}:{});
+   const r=await apiPost<ApiResponse<State>>(api+'/'+kind,kind==='start'?{consent,write:false}:kind==='password'?{field:state?.field,answer:state?.field==='phone'?cleanPhone:answer}:kind==='register'?{consent:true}:{});
    if(!r.success){setError(r.message||'Setup request failed.');return;}
    if(kind==='password'&&r.data)setState(r.data);
    if(kind==='start'){autoRegister.current=false;setState(s=>s?{...s,phase:'preparing',message:'Preparing local connector…',qrText:undefined}:s);}
@@ -69,7 +73,7 @@ export default function TelegramSetup(){
    {state?.phase!=='paired'&&<><label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={consent} disabled={running||busy} onChange={e=>setConsent(e.target.checked)}/>I authorize this local third-party connector to access my Telegram account, subject to Telegram's terms and the permitted scope.</label>
    <div className="flex gap-2"><button className="hub-btn primary" disabled={!connected||!state?.supported||!consent||running||busy} onClick={()=>void action('start')}>Set up and pair</button><button className="hub-btn ghost" disabled={!connected||!running||busy} onClick={()=>void action('cancel')}>Cancel setup</button></div></>}
    <p role="status">{state?.message||'Checking local backend…'}</p>
-   {state?.phase==='prompt'&&state.field&&<form onSubmit={e=>{e.preventDefault();void action('password');}} className="space-y-2"><label className="block text-sm">{state.field==='phone'?'Full international phone number (include + country code)':state.field==='code'?'Registration verification code':'Two-step verification password'}<input className="hub-input w-full" type={state.field==='phone'?'tel':'password'} placeholder={state.field==='phone'?'+91…':undefined} autoComplete="off" value={answer} onChange={e=>setAnswer(e.target.value)}/></label><p className="elix-catalog-note">Enter this only in your local ELIX application, never in an AI chat.</p><button type="submit" className="hub-btn primary" disabled={!connected||busy||!answer}>Continue</button></form>}
+   {state?.phase==='prompt'&&state.field&&<form onSubmit={e=>{e.preventDefault();void action('password');}} className="space-y-2"><label className="block text-sm">{state.field==='phone'?'Full international phone number (include + country code)':state.field==='code'?'Registration verification code':'Two-step verification password'}<input className="hub-input w-full" type={state.field==='phone'?'tel':'password'} placeholder={state.field==='phone'?'+91…':undefined} autoComplete="off" value={answer} onChange={e=>setAnswer(e.target.value)}/></label>{state.field==='phone'&&<p className="elix-catalog-note">Use international format, for example +91 followed by your mobile number in India. No request is sent until the format is valid.</p>}<p className="elix-catalog-note">Enter this only in your local ELIX application, never in an AI chat.</p><button type="submit" className="hub-btn primary" disabled={!connected||busy||!answer||(state.field==='phone'&&!phoneValid)}>Continue</button></form>}
   </div>
   <div className="border border-[var(--hub-line)] rounded-lg p-4 space-y-3"><h3 className="font-medium">2. Scan the QR</h3><p className="text-sm">Telegram → Settings → Devices → Link Desktop Device.</p>
   {qr?<pre aria-label="Live Telegram login QR code" style={{display:'inline-block',padding:16,background:'white',color:'black',fontFamily:'Consolas, monospace',fontSize:16,lineHeight:1,whiteSpace:'pre',letterSpacing:0,maxWidth:'100%',overflow:'auto'}}>{qr}</pre>:state?.phase==='paired'?<p>Live account verification completed.</p>:<p className="elix-catalog-note">The real QR code appears here after registration.</p>}

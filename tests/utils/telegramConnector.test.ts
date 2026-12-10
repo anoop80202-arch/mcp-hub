@@ -65,3 +65,8 @@ test('registration response diagnostics are specific but never expose raw provid
  expect(wirecatRegistrationHint(error('unrelated private message'))).toBeUndefined();
  expect(wirecatRegistrationGuidance('REGISTRATION_UNRECOGNIZED_RESPONSE')).not.toContain('abcdef');
 });
+
+test('registration rejects ambiguous national numbers locally before sending to Telegram',()=>{
+ expect(validWirecatAnswer('phone','+919876543210')).toBe(true);
+ for(const number of ['9876543210','919876543210','+09876543210','+1234567890123456','+12345'])expect(validWirecatAnswer('phone',number)).toBe(false);
+});
