@@ -12,7 +12,7 @@ export function parseTelegramApplication(value: unknown): TelegramApplication | 
 }
 
 // Provisioned by the ELIX developer/operator, never by normal account login.
-// Keep out of Git, settings exports, browser responses and child environments.
+// Keep out of Git, settings exports and browser responses. Only the authorized Telegram client process may receive these values.
 export function readTelegramApplication(): TelegramApplication | undefined {
   const file = path.join(path.dirname(getSettingsPath()), 'integrations', 'telegram-application.json');
   try {
@@ -25,4 +25,10 @@ export function validTelegramPairConsent(value: unknown): value is { consent: tr
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const body = value as Record<string, unknown>;
   return Object.keys(body).length === 2 && body.consent === true && typeof body.write === 'boolean';
+}
+
+// WireCat documents TG_API_ID and TG_API_HASH as its existing credential source.
+// Never include these values in the server configuration, argv or npm environment.
+export function telegramApplicationEnv(application:TelegramApplication|undefined):Record<string,string>{
+ return application?{TG_API_ID:application.apiId,TG_API_HASH:application.apiHash}:{};
 }

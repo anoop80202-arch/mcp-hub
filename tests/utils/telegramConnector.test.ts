@@ -70,3 +70,17 @@ test('registration rejects ambiguous national numbers locally before sending to 
  expect(validWirecatAnswer('phone','+919876543210')).toBe(true);
  for(const number of ['9876543210','919876543210','+09876543210','+1234567890123456','+12345'])expect(validWirecatAnswer('phone',number)).toBe(false);
 });
+
+import {telegramApplicationEnv} from '../../src/services/telegramApplicationConfig.js';
+import {wrapperSource} from '../../src/services/wirecatTelegramWrapper.js';
+test('developer-provisioned QR uses only the documented local credential environment',()=>{
+ expect(telegramApplicationEnv(undefined)).toEqual({});
+ expect(telegramApplicationEnv({apiId:'12345',apiHash:'a'.repeat(32)})).toEqual({TG_API_ID:'12345',TG_API_HASH:'a'.repeat(32)});
+ expect(wrapperSource()).not.toContain('telegram-application.json');
+ const source=wrapperSource(true);
+ expect(source).toContain('telegram-application.json');
+ expect(source).toContain('env.TG_API_ID=id');
+ expect(source).toContain('env.TG_API_HASH=app.apiHash');
+ expect(source).not.toContain('a'.repeat(32));
+ expect(()=>new Function(source)).not.toThrow();
+});

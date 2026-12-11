@@ -5,6 +5,7 @@ import {execFile,spawn,type ChildProcessWithoutNullStreams} from 'node:child_pro
 import {createInterface} from 'node:readline';
 import {getSettingsPath} from '../config/index.js';
 import type {ServerConfig} from '../types/index.js';
+import {readTelegramApplication,telegramApplicationEnv,type TelegramApplication} from './telegramApplicationConfig.js';
 import {safeKeys,wrapperSource} from './wirecatTelegramWrapper.js';
 import {parseWirecatTelegramEvent,validWirecatAnswer,wirecatNodeSupported,wirecatErrorCategory,wirecatRegistrationHint,wirecatRegistrationGuidance,type TelegramPrompt} from './wirecatTelegramProtocol.js';
 
@@ -32,10 +33,10 @@ function safeEnv():NodeJS.ProcessEnv{
  env.TG_NO_UPDATE_CHECK='1';env.TG_PROFILE_LOCK=PROFILE;env.MESSAGING_STORE=path.join(root(),'state','wirecat.db');env.WIRECAT_STATE_DIR=path.join(root(),'state');
  return env;
 }
-function run(args:string[],cwd:string,signal:AbortSignal,timeout:number):Promise<string>{
- return new Promise((resolve,reject)=>execFile(process.execPath,args,{cwd,env:safeEnv(),signal,timeout,windowsHide:true,encoding:'utf8',maxBuffer:2*1024*1024},(err,stdout)=>err?reject(Error('Connector command failed')):resolve(stdout)));
+function run(args:string[],cwd:string,signal:AbortSignal,timeout:number,application?:TelegramApplication):Promise<string>{
+ return new Promise((resolve,reject)=>execFile(process.execPath,args,{cwd,env:{...safeEnv(),...telegramApplicationEnv(application)},signal,timeout,windowsHide:true,encoding:'utf8',maxBuffer:2*1024*1024},(err,stdout)=>err?reject(Error('Connector command failed')):resolve(stdout)));
 }
-async function prepare(signal:AbortSignal){
+async function prepare(signal:AbortSignal,application?:TelegramApplication){
  diagnostic='RUNTIME_CHECK';
  if(!supported())throw Error('Unsupported Node or platform');
  await fs.mkdir(runtime(),{recursive:true});
@@ -55,7 +56,7 @@ async function prepare(signal:AbortSignal){
  diagnostic='PACKAGE_IDENTITY';
  const p=JSON.parse(await fs.readFile(manifest,'utf8'));
  if(p.name!==PACKAGE||p.version!==VERSION||!existsSync(entry()))throw Error('Package identity mismatch');
- await fs.writeFile(wrapper(),wrapperSource());
+ await fs.writeFile(wrapper(),wrapperSource(!!application));
  diagnostic='CLI_STARTUP';
  await run([entry(),'--version'],root(),signal,30000);
  diagnostic='CLI_AUTH_COMMAND';
@@ -65,7 +66,7 @@ async function prepare(signal:AbortSignal){
 export function wirecatTelegramState(){
  const paired=!job&&existsSync(readyFile())&&existsSync(entry())&&existsSync(wrapper());
  const current:State=paired?{phase:'paired',message:'Account verified. Register the local Telegram MCP.'}:state;
- return {...current,supported:supported(),applicationConfigured:true,provider:'wirecat',...(current.qrExpiresAt&&Date.now()>=current.qrExpiresAt?{qrText:undefined}:{})};
+ return {...current,supported:supported(),applicationConfigured:!!readTelegramApplication(),registrationMode:readTelegramApplication()?'provisioned':'automatic',provider:'wirecat',...(current.qrExpiresAt&&Date.now()>=current.qrExpiresAt?{qrText:undefined}:{})};
 }
 export function wirecatTelegramConfig():ServerConfig|undefined{
  if(wirecatTelegramState().phase!=='paired')return;
@@ -73,13 +74,14 @@ export function wirecatTelegramConfig():ServerConfig|undefined{
 }
 export function startWirecatTelegram():boolean{
  if(job||!supported()||wirecatTelegramState().phase==='paired')return false;
+ const application=readTelegramApplication();
  const ac=new AbortController();job=ac;registrationHint=undefined;publish('preparing','Preparing local Telegram connector…');
  void(async()=>{
   let timer:ReturnType<typeof setTimeout>|undefined;
   try{
-   await prepare(ac.signal);ac.signal.throwIfAborted();
-   diagnostic='AUTH_START';publish('preparing','Starting automatic Telegram registration and QR login…');
-   const proc=spawn(process.execPath,[entry(),PROFILE,'session','start','qr','--app','auto','--answer-stdin','--json','--timeout','15m'],{cwd:root(),env:safeEnv(),windowsHide:true,stdio:['pipe','pipe','pipe']});
+   await prepare(ac.signal,application);ac.signal.throwIfAborted();
+   diagnostic=application?'AUTH_QR_PROVISIONED':'AUTH_START';publish('preparing',application?'Starting QR login with the developer-provisioned ELIX application…':'Starting automatic Telegram registration and QR login…');
+   const proc=spawn(process.execPath,[entry(),PROFILE,'session','start','qr','--app','auto','--answer-stdin','--json','--timeout','15m'],{cwd:root(),env:{...safeEnv(),...telegramApplicationEnv(application)},windowsHide:true,stdio:['pipe','pipe','pipe']});
    child=proc;proc.stdin.on('error',()=>{});
    let unexpected=false;
    let providerError:string|undefined;
@@ -100,6 +102,7 @@ export function startWirecatTelegram():boolean{
     if(!event)return;
     if(event.kind==='unsupported'){unexpected=true;proc.kill();return;}
     if(event.kind==='prompt'){
+     if(application&&(event.field==='phone'||event.field==='code')){unexpected=true;proc.kill();return;}
      diagnostic=event.field==='phone'?'AUTH_PHONE':event.field==='code'?'AUTH_CODE':'AUTH_2FA';
      const msg=event.field==='phone'?'Enter your phone number for one-time application registration.':event.field==='code'?'Enter the verification code Telegram sent to your own app.':'Enter your two-step verification password.';
      publish('prompt',msg,{field:event.field});
@@ -116,11 +119,11 @@ export function startWirecatTelegram():boolean{
     diagnostic+=' / exit '+(code??'signal')+(providerError?' / '+providerError:'')+(registrationHint?' / '+registrationHint:'');throw Error('Registration or login failed');
    }
    diagnostic='ACCOUNT_VERIFY';publish('saving','Checking the live Telegram account…');
-   const response=JSON.parse(await run([entry(),PROFILE,'account','show','--hide-phone','--json'],root(),ac.signal,60000));
+   const response=JSON.parse(await run([entry(),PROFILE,'account','show','--hide-phone','--json'],root(),ac.signal,60000,application));
    const account=response?.item??response?.account??response;
    if(!account||!['string','number'].includes(typeof account.id)||!String(account.id).trim())throw Error('No verified account');
    // Save no account identity, QR, credentials, phone or login code in the receipt.
-   await fs.writeFile(readyFile(),JSON.stringify({version:VERSION,verifiedAt:new Date().toISOString()}));
+   await fs.writeFile(readyFile(),JSON.stringify({version:VERSION,registrationMode:application?'provisioned':'automatic',verifiedAt:new Date().toISOString()}));
    publish('paired','Telegram account verified. Registering local MCP…');
   }catch{
    publish(ac.signal.aborted?'idle':'error',ac.signal.aborted?'Pairing stopped. You may retry.':'Telegram setup failed at '+diagnostic+'. Node '+process.version+'. '+(registrationHint?wirecatRegistrationGuidance(registrationHint)+' ':'')+'Share this diagnostic code only; do not share login codes or credentials.');
