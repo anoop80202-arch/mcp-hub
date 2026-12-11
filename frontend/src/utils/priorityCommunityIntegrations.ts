@@ -9,17 +9,6 @@ const disabled=(names:string[])=>Object.fromEntries(names.map(name=>[name,{enabl
 // No user-entered secrets, global installs, additional runtimes or paid MCP services.
 export const priorityCommunityIntegrations:readonly PriorityIntegration[]=[
  {
-  id:'reddit',title:'Reddit',repository:'https://github.com/jordanburke/reddit-mcp-server',
-  description:'Public Reddit posts, comments and subreddit searches from the Arctic Shift archive.',
-  requirements:'No Reddit login or API key. Archive reads may be incomplete, delayed or unranked; this is not live personal-account access. Search is subreddit-scoped. Reddit has retired RSS according to the publisher; no guarantee of archive uptime.',
-  expectedTools:['test_reddit_mcp_server','get_reddit_post','get_post_comments','search_reddit','browse_subreddit','get_subreddit_info'],
-  config:{type:'stdio',command:'npx',args:['-y','reddit-mcp-server@2.0.3'],visibility:'private',enabled:true,
-   env:{...npmEnv,REDDIT_AUTH_MODE:'auto',REDDIT_CLIENT_ID:'',REDDIT_CLIENT_SECRET:'',REDDIT_USERNAME:'',REDDIT_PASSWORD:'',REDDIT_SAFE_MODE:'strict',REDDIT_MAX_RETRIES:'0',TRANSPORT_TYPE:'stdio'},
-   options:{timeout:120000},description:'Reddit keyless archive research — read only',repositoryUrl:'https://github.com/jordanburke/reddit-mcp-server',
-   tools:disabled(['get_me','get_my_overview','get_my_saved','get_trending_subreddits','get_post_flairs','create_post','reply_to_post','delete_post','delete_comment','edit_post','edit_comment','save_content','unsave_content'])
-  }
- },
- {
   id:'steam',title:'Steam',repository:'https://github.com/Grinv/steam-games-mcp',
   description:'Public game search, store prices, reviews, discounts, charts and compatibility.',
   requirements:'No Steam login or API key for store research. Uses Steam public endpoints, not an extra hosted account. Private library, purchases and game launches remain outside this MCP. Store prices use India by default.',

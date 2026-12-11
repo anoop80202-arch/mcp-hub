@@ -90,7 +90,8 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
    const external=safeExternal(row.repo||row.website);
    const app=appForCatalog(apps,row.id);
    const priority=priorityForCatalog(row);
-   const configured=isManagedTelegram(row)?allServers.find(s=>s.name==='telegram'):priority?priorityServer(priority,allServers):serverForCatalog(row,allServers);
+   const managedReddit=row.id==='managed:reddit';
+   const configured=managedReddit?allServers.find(s=>s.name==='reddit'&&s.config?.documentationUrl==='https://composio.dev/toolkits/reddit'):isManagedTelegram(row)?allServers.find(s=>s.name==='telegram'):priority?priorityServer(priority,allServers):serverForCatalog(row,allServers);
    const action=integrationAction(app,configured);
    return <article className="mcp-app-card" key={row.id} style={{animationDelay:Math.min(idx,7)*18+'ms'}}>
      <div className="mcp-app-heading"><AppIcon name={row.title} identity={row.identity} vendorId={row.vendorId} publisherIcon={row.icon} repository={row.repo} size={44}/><div className="mcp-app-text"><h3 title={row.title}>{row.title}</h3><p title={row.identity}>{row.identity}</p></div></div>
@@ -100,7 +101,7 @@ export default function WebCatalog({mode='all'}:{mode?:'all'|'community'}){
      {configured&&<p className="mcp-store-note">{integrationStatus(configured)}</p>}
      <McpVerification baseline={row.verification||initialCheck(row.source,row.endpoint,row.vendorId)} vendorId={row.vendorId} server={configured} onChecked={()=>setRetry(n=>n+1)}/>
      <div className="mcp-app-actions">
-       {configured?<Link to="/servers" className="mcp-get-button">Manage <ChevronRight size={13}/></Link>:isManagedTelegram(row)?<Link to="/market?tab=telegram" className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:priority?<Link to="/market?tab=organic" className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:action==='Set up'&&app?<Link to={app.setupRoute} className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:<button className="mcp-get-button" onClick={()=>setView(row)}>View <ChevronRight size={13}/></button>}
+       {managedReddit?<Link to="/market?tab=reddit" className="mcp-get-button">{configured?'Manage':'Set up'} <ChevronRight size={13}/></Link>:configured?<Link to="/servers" className="mcp-get-button">Manage <ChevronRight size={13}/></Link>:isManagedTelegram(row)?<Link to="/market?tab=telegram" className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:priority?<Link to="/market?tab=organic" className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:action==='Set up'&&app?<Link to={app.setupRoute} className="mcp-get-button">Set up <ChevronRight size={13}/></Link>:<button className="mcp-get-button" onClick={()=>setView(row)}>View <ChevronRight size={13}/></button>}
        {endpoint&&external&&<a href={external} target="_blank" rel="noreferrer" className="mcp-source-link">Publisher</a>}
      </div>
    </article>;

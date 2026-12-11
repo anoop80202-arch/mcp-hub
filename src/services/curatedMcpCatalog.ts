@@ -22,11 +22,18 @@ function loadSnapshot():Snapshot{
  snapshot=parsed;snapshotMtime=mtime;
  return parsed;
 }
+export const managedRedditRow:CuratedRow={id:'managed:reddit',title:'Reddit',identity:'Composio Reddit MCP',description:'Hosted Reddit account authorization with managed OAuth. Requires developer provisioning; no Reddit API-key entry.',categories:['Social Media'],publisher:'third-party',source:'remote',sources:['remote'],website:'https://composio.dev/toolkits/reddit'};
+export function isRedditListing(row:Pick<CuratedRow,'id'|'title'|'identity'|'repo'>){
+ return /reddit/i.test([row.id,row.title,row.identity,row.repo].join(' '));
+}
 export interface CatalogueQuery{query?:string;category?:string;publisher?:string;page?:number;verification?:string;checkStatus?:(row:CuratedRow)=>string}
 export function pageCuratedCatalog(data:Snapshot,options:CatalogueQuery){
  const words=(options.query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
  const publisher=options.publisher||'all';
- const scope=data.entries.filter(row=>publisher==='all'||(publisher==='community'?row.publisher!=='official':row.publisher===publisher));
+ const entries=[...data.entries.filter(row=>!isRedditListing(row)),managedRedditRow];
+ const officialCount=entries.filter(row=>row.publisher==='official').length;
+ const communityCount=entries.length-officialCount;
+ const scope=entries.filter(row=>publisher==='all'||(publisher==='community'?row.publisher!=='official':row.publisher===publisher));
  const categories=[...new Set(scope.flatMap(row=>row.categories))].sort();
  const verificationCounts:Record<string,number>={};
  if(options.checkStatus)for(const row of scope){const state=options.checkStatus(row);verificationCounts[state]=(verificationCounts[state]||0)+1;}
@@ -52,7 +59,7 @@ export function pageCuratedCatalog(data:Snapshot,options:CatalogueQuery){
  });
  const requested=Number.isSafeInteger(options.page)?options.page!:1;
  const page=Math.max(1,Math.min(requested,Math.max(1,Math.ceil(matched.length/PAGE_SIZE))));
- return {items:matched.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE),total:matched.length,page,pageSize:PAGE_SIZE,categories,verificationCounts,officialCount:data.officialCount,communityCount:data.communityCount};
+ return {items:matched.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE),total:matched.length,page,pageSize:PAGE_SIZE,categories,verificationCounts,officialCount,communityCount};
 }
 export function getCuratedMcpPage(options:CatalogueQuery){return pageCuratedCatalog(loadSnapshot(),options);}
 
@@ -70,6 +77,7 @@ type SearchResult={items:CuratedRow[];unavailable:string[]};
 const onlineCache=new Map<string,{at:number;result:SearchResult}>();
 const inflight=new Map<string,Promise<SearchResult>>();
 export async function searchOnlineMcp(query:string):Promise<SearchResult>{
+ if(/\breddit\b/i.test(query))return {items:[managedRedditRow],unavailable:[]};
  const urls=buildOnlineSearchUrls(query);
  if(!urls)return {items:[],unavailable:[]};
  const key=urls.github;
@@ -99,7 +107,7 @@ export async function searchOnlineMcp(query:string):Promise<SearchResult>{
      // Search hits are candidates, not audited MCP implementations.
      items.push({id:'github:'+item.html_url,title:item.name||item.full_name,identity:item.full_name,description:String(item.description||'GitHub search candidate · review source').slice(0,500),categories:[],publisher:'unverified',source:'github',sources:['github'],repo:item.html_url,website:item.html_url});
    }
-   const result={items:[...new Map(items.map(row=>[row.id,row])).values()],unavailable};
+   const result={items:[...new Map(items.filter(row=>!isRedditListing(row)).map(row=>[row.id,row])).values()],unavailable};
    if(onlineCache.size>=100){const oldest=onlineCache.keys().next().value;if(oldest)onlineCache.delete(oldest);}
    onlineCache.set(key,{at:Date.now(),result});return result;
  })().finally(()=>inflight.delete(key));

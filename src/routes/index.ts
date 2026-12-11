@@ -252,6 +252,7 @@ const router = express.Router();
 import { installedApps } from '../controllers/installedAppsController.js';
 import { localWhatsAppOnly, whatsappStatus, whatsappStart, whatsappStop, whatsappConfig } from '../controllers/whatsappSetupController.js';
 import { telegramStatus, telegramStart, telegramPassword, telegramCancel, telegramRegister } from '../controllers/telegramSetupController.js';
+import {redditStatus,redditStart,redditFinish,redditRemoveLegacy} from '../controllers/redditSetupController.js';
 
 const authenticatedRouter = express.Router();
 
@@ -377,6 +378,10 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.post('/integrations/telegram/password', telegramPassword);
   authenticatedRouter.post('/integrations/telegram/cancel', telegramCancel);
   authenticatedRouter.post('/integrations/telegram/register', telegramRegister);
+  authenticatedRouter.get('/integrations/reddit', redditStatus);
+  authenticatedRouter.post('/integrations/reddit/start', redditStart);
+  authenticatedRouter.post('/integrations/reddit/finish', redditFinish);
+  authenticatedRouter.post('/integrations/reddit/remove-legacy', redditRemoveLegacy);
   authenticatedRouter.get('/integrations/whatsapp', localWhatsAppOnly, whatsappStatus);
   authenticatedRouter.post('/integrations/whatsapp/start', localWhatsAppOnly, whatsappStart);
   authenticatedRouter.post('/integrations/whatsapp/stop', localWhatsAppOnly, whatsappStop);
