@@ -84,3 +84,21 @@ test('developer-provisioned QR uses only the documented local credential environ
  expect(source).not.toContain('a'.repeat(32));
  expect(()=>new Function(source)).not.toThrow();
 });
+
+import {checkWirecatPrompt,normalizeWirecatAnswer} from '../../src/services/wirecatTelegramProtocol.js';
+test('opaque registration code is forwarded exactly apart from surrounding whitespace',()=>{
+ expect(normalizeWirecatAnswer('code','  AbC-01_X  ')).toBe('AbC-01_X');
+ expect(normalizeWirecatAnswer('code','\r\nAbC01\r\n')).toBe('AbC01');
+ expect(normalizeWirecatAnswer('code','abc\nsecond')).toBeUndefined();
+ expect(normalizeWirecatAnswer('code','   ')).toBeUndefined();
+ expect(normalizeWirecatAnswer('code','abc\x00def')).toBeUndefined();
+ expect(normalizeWirecatAnswer('password','  secret  ')).toBe('  secret  ');
+});
+test('submission is bound to the exact pending prompt and rejects stale or duplicate attempts',()=>{
+ const pending={field:'code' as const,promptId:'prompt-2'};
+ expect(checkWirecatPrompt(pending,'code','prompt-1','AbC-01')).toEqual({status:'stale_prompt'});
+ expect(checkWirecatPrompt(pending,'phone','prompt-2','AbC-01')).toEqual({status:'stale_prompt'});
+ expect(checkWirecatPrompt(pending,'code','prompt-2','  ')).toEqual({status:'invalid_answer'});
+ expect(checkWirecatPrompt(pending,'code','prompt-2',' AbC-01 ')).toEqual({status:'accepted',answer:'AbC-01'});
+ expect(checkWirecatPrompt(undefined,'code','prompt-2','AbC-01')).toEqual({status:'no_prompt'});
+});

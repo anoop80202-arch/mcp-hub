@@ -24,9 +24,12 @@ export function parseWirecatTelegramEvent(line:string):TelegramEvent|undefined{
  }catch{/* Human diagnostics and untrusted text are never exposed. */}
 }
 export function validWirecatAnswer(field:TelegramPrompt,answer:unknown):answer is string{
- if(typeof answer!=='string'||!answer||answer.length>512||/[\r\n\x00]/.test(answer))return false;
+ if(typeof answer!=='string'||!answer||answer.length>512)return false;
+ // The registration code is opaque provider text. Only the provider can verify it.
+ // Trim surrounding whitespace; reject embedded line breaks and control characters.
+ if(field==='code')return /^[\x21-\x7e]{1,128}$/.test(answer.trim());
+ if(/[\r\n\x00]/.test(answer))return false;
  if(field==='phone')return /^\+[1-9][0-9]{6,14}$/.test(answer);
- if(field==='code')return /^[a-z0-9]{3,32}$/i.test(answer);
  return true;
 }
 export function wirecatNodeSupported(version:string):boolean{
@@ -79,4 +82,16 @@ export function wirecatRegistrationGuidance(hint:string|undefined):string{
   case 'REGISTRATION_SERVICE_UNAVAILABLE':return 'Telegram registration service appears unavailable. Do not repeatedly retry.';
   default:return 'Telegram did not return the expected registration response. The exact cause is unknown. No QR was issued; do not repeatedly retry.';
  }
+}
+
+export function normalizeWirecatAnswer(field:TelegramPrompt,answer:unknown):string|undefined{
+ if(!validWirecatAnswer(field,answer))return;
+ return field==='code'?answer.trim():answer;
+}
+export type TelegramAnswerStatus='accepted'|'no_prompt'|'stale_prompt'|'invalid_answer'|'submission_failed';
+export function checkWirecatPrompt(pending:{field?:TelegramPrompt;promptId?:string}|undefined,field:unknown,promptId:unknown,answer:unknown):{status:TelegramAnswerStatus;answer?:string}{
+ if(!pending?.field||!pending.promptId)return {status:'no_prompt'};
+ if(field!==pending.field||promptId!==pending.promptId)return {status:'stale_prompt'};
+ const normalized=normalizeWirecatAnswer(pending.field,answer);
+ return normalized===undefined?{status:'invalid_answer'}:{status:'accepted',answer:normalized};
 }

@@ -1,13 +1,14 @@
 import fs from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
+import {randomUUID} from 'node:crypto';
 import {execFile,spawn,type ChildProcessWithoutNullStreams} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {getSettingsPath} from '../config/index.js';
 import type {ServerConfig} from '../types/index.js';
 import {readTelegramApplication,telegramApplicationEnv,type TelegramApplication} from './telegramApplicationConfig.js';
 import {safeKeys,wrapperSource} from './wirecatTelegramWrapper.js';
-import {parseWirecatTelegramEvent,validWirecatAnswer,wirecatNodeSupported,wirecatErrorCategory,wirecatRegistrationHint,wirecatRegistrationGuidance,type TelegramPrompt} from './wirecatTelegramProtocol.js';
+import {parseWirecatTelegramEvent,checkWirecatPrompt,type TelegramAnswerStatus,wirecatNodeSupported,wirecatErrorCategory,wirecatRegistrationHint,wirecatRegistrationGuidance,type TelegramPrompt} from './wirecatTelegramProtocol.js';
 
 export const WIRECAT_REPOSITORY='https://github.com/WireCatLabs/tg-cli';
 const PACKAGE='@wirecat/tg-cli', VERSION='0.144.11', PROFILE='elix';
@@ -17,7 +18,7 @@ const entry=()=>path.join(runtime(),'node_modules','@wirecat','tg-cli','dist','b
 const wrapper=()=>path.join(root(),'serve.cjs');
 const readyFile=()=>path.join(root(),'verified.json');
 const supported=()=>process.platform==='win32'&&process.arch==='x64'&&wirecatNodeSupported(process.version);
-type State={phase:'idle'|'preparing'|'prompt'|'pairing'|'saving'|'paired'|'error';message:string;field?:TelegramPrompt;qrText?:string;qrExpiresAt?:number};
+type State={phase:'idle'|'preparing'|'prompt'|'pairing'|'saving'|'paired'|'error';message:string;field?:TelegramPrompt;promptId?:string;qrText?:string;qrExpiresAt?:number};
 let state:State={phase:'idle',message:'Ready to register and pair without API-key entry.'};
 let job:AbortController|undefined;
 let child:ChildProcessWithoutNullStreams|undefined;
@@ -105,7 +106,7 @@ export function startWirecatTelegram():boolean{
      if(application&&(event.field==='phone'||event.field==='code')){unexpected=true;proc.kill();return;}
      diagnostic=event.field==='phone'?'AUTH_PHONE':event.field==='code'?'AUTH_CODE':'AUTH_2FA';
      const msg=event.field==='phone'?'Enter your phone number for one-time application registration.':event.field==='code'?'Enter the verification code Telegram sent to your own app.':'Enter your two-step verification password.';
-     publish('prompt',msg,{field:event.field});
+     publish('prompt',msg,{field:event.field,promptId:randomUUID()});
     }else if(event.kind==='qr'){diagnostic='AUTH_QR';publish('pairing','Scan this code using Telegram Settings → Devices → Link Desktop Device.',{qrText:event.text,qrExpiresAt:event.expiresAt});}
     else publish('saving','Scan accepted. Verifying the account…');
    });
@@ -131,14 +132,24 @@ export function startWirecatTelegram():boolean{
  })();
  return true;
 }
-export function answerWirecatTelegram(field:unknown,value:unknown):boolean{
- if(!child||state.phase!=='prompt'||field!==state.field||!state.field||!validWirecatAnswer(state.field,value))return false;
+export function answerWirecatTelegram(field:unknown,promptId:unknown,value:unknown):TelegramAnswerStatus{
  const proc=child;
+ if(!proc||proc.exitCode!==null||proc.killed||!proc.stdin.writable||state.phase!=='prompt')return 'no_prompt';
+ const checked=checkWirecatPrompt(state,field,promptId,value);
+ if(checked.status!=='accepted'||checked.answer===undefined)return checked.status;
  const previous=state.field;
+ // Consume this exact prompt BEFORE writing. Duplicate HTTP requests cannot submit twice.
  diagnostic=previous==='code'?'AUTH_CODE_SUBMITTED':previous==='phone'?'AUTH_PHONE_SUBMITTED':'AUTH_2FA_SUBMITTED';
- publish('preparing',previous==='code'?'Verification code submitted. Waiting for Telegram to confirm application registration and issue a QR…':'Continuing secure local registration…');
- proc.stdin.write(value+'\n',err=>{
-  if(err&&child===proc&&state.phase==='preparing'){publish('error','The local authorization process stopped before accepting the answer. Start a new pairing only after checking Telegram.');proc.kill();}
- });return true;
+ publish('preparing',previous==='code'?'Code forwarded to the local connector. Waiting for Telegram verification and QR generation…':'Continuing secure local registration…');
+ try{
+  proc.stdin.write(checked.answer+'\n',err=>{
+   if(err&&child===proc){publish('error','The local authorization process stopped while accepting the answer. Submission is uncertain. Check Telegram; do not automatically retry.');proc.kill();}
+  });
+ }catch{
+  publish('error','The local authorization process stopped while accepting the answer. Submission is uncertain. Check Telegram; do not automatically retry.');
+  proc.kill();
+  return 'submission_failed';
+ }
+ return 'accepted';
 }
 export function cancelWirecatTelegram(){job?.abort();}
